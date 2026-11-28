@@ -88,12 +88,19 @@ class _RosterState extends State<NdrlFantasyRosterScreen> {
         throw const AuthException('No Fantasy team exists for this season.');
       }
       final events = fantasyRosterEvents(rosters['rosters']);
-      // Only the newest season event may be edited. Never fall back to an
-      // older open event when the newest is locked.
-      final chosen = events.isEmpty ? null : fantasyEventId(events.first);
-      if (widget.initialEventId != null && chosen != widget.initialEventId) {
+      int? chosen = widget.initialEventId;
+      if (chosen == null) {
+        for (final e in events) {
+          if (_map(e['editing'])['can_edit'] == true) {
+            chosen = fantasyEventId(e);
+            break;
+          }
+        }
+      }
+      chosen ??= events.isEmpty ? null : fantasyEventId(events.first);
+      if (chosen != null && !events.any((e) => fantasyEventId(e) == chosen)) {
         throw const AuthException(
-          'The current Fantasy event has changed. Refresh My Rosters.',
+          'The selected Fantasy event is no longer available. Refresh My Rosters.',
         );
       }
       Map<String, dynamic> options = {};
@@ -332,7 +339,7 @@ class _RosterState extends State<NdrlFantasyRosterScreen> {
                           ),
                         ),
                         subtitle: const Text(
-                          'Newest Fantasy event',
+                          'Selected Fantasy event',
                           style: TextStyle(color: Colors.white60),
                         ),
                         leading: const Icon(Icons.flag_outlined, color: _gold),

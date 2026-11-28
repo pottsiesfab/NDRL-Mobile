@@ -41,7 +41,7 @@ class _MyRostersState extends State<NdrlFantasyMyRostersScreen> {
   final Map<int, String> _detailErrors = {};
   bool _loading = true;
   String? _error;
-  bool _newestEditable = false;
+  int? _editableEventId;
 
   @override
   void initState() {
@@ -72,25 +72,33 @@ class _MyRostersState extends State<NdrlFantasyMyRostersScreen> {
         throw const AuthException('No Fantasy team exists for this season.');
       }
       final events = fantasyRosterEvents(response['rosters']);
-      var editable = false;
-      if (events.isNotEmpty) {
+      int? editableId;
+      for (final e in events) {
+        if (_map(e['editing'])['can_edit'] == true) {
+          editableId = fantasyEventId(e);
+          break;
+        }
+      }
+      if (editableId != null) {
         try {
           final options = await _service.rosterOptions(
             authService: widget.authService,
             fantasySeasonId: widget.season.id,
-            fantasyEventId: fantasyEventId(events.first),
+            fantasyEventId: editableId,
           );
-          editable = _map(options['editing'])['can_edit'] == true;
-          _details[fantasyEventId(events.first)] = options;
+          if (_map(options['editing'])['can_edit'] != true) {
+            editableId = null;
+          }
+          _details[editableId ?? fantasyEventId(events.first)] = options;
         } catch (_) {
           // History remains visible even if editing/options is unavailable.
-          editable = false;
+          editableId = null;
         }
       }
       if (!mounted) return;
       setState(() {
         _events = events;
-        _newestEditable = editable;
+        _editableEventId = editableId;
         _loading = false;
       });
     } catch (e) {
@@ -290,11 +298,12 @@ class _MyRostersState extends State<NdrlFantasyMyRostersScreen> {
                       ),
                     ),
                     subtitle: Text(
-                      index == 0 && _newestEditable
+                      fantasyEventId(_events[index]) == _editableEventId
                           ? 'CURRENT EVENT · Open for editing'
                           : 'READ ONLY · ${_events[index]['event_date'] ?? _events[index]['lock_date'] ?? 'Saved roster'}',
                       style: TextStyle(
-                        color: index == 0 && _newestEditable
+                        color:
+                            fantasyEventId(_events[index]) == _editableEventId
                             ? Colors.greenAccent
                             : Colors.white60,
                       ),
@@ -304,7 +313,7 @@ class _MyRostersState extends State<NdrlFantasyMyRostersScreen> {
                         _events[index],
                         fantasyEventId(_events[index]),
                       ),
-                      if (index == 0 && _newestEditable)
+                      if (fantasyEventId(_events[index]) == _editableEventId)
                         Padding(
                           padding: const EdgeInsets.all(12),
                           child: SizedBox(

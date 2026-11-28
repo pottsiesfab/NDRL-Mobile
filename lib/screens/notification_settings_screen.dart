@@ -5,6 +5,7 @@ import '../config/app_config.dart';
 import '../services/device_service.dart';
 import '../services/season_context_service.dart';
 import '../widgets/push_permission_banner.dart';
+import '../widgets/sponsor_ad_widget.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -451,20 +452,10 @@ class _NdrlNotificationSettingsScreenState
             ),
           ],
           const SizedBox(height: 24),
-          const _SectionTitle('FEATURED NDRL PARTNER'),
-          const SizedBox(height: 8),
-          Container(
-            height: 110,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: _surface,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: Colors.white24),
-            ),
-            child: const Text(
-              'Sponsor placement',
-              style: TextStyle(color: Colors.white70),
-            ),
+          const NdrlSponsorAdWidget(
+            placement: 'home_featured',
+            isActive: true,
+            heading: 'FEATURED NDRL PARTNER',
           ),
           if (_events.isNotEmpty) ...[
             const SizedBox(height: 24),

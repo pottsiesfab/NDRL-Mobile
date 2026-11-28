@@ -81,7 +81,18 @@ class _NdrlFantasyHubScreenState extends State<NdrlFantasyHubScreen> {
       if (result['has_team'] != true) return;
       final events = fantasyRosterEvents(result['rosters']);
       if (events.isEmpty) return;
-      final id = fantasyEventId(events.first);
+
+      Map<String, dynamic>? editableEvent;
+      for (final e in events) {
+        if ((e['editing'] is Map) &&
+            (e['editing'] as Map)['can_edit'] == true) {
+          editableEvent = e;
+          break;
+        }
+      }
+      if (editableEvent == null) return;
+
+      final id = fantasyEventId(editableEvent);
       final options = await _service.rosterOptions(
         authService: widget.authService,
         fantasySeasonId: seasonId,

@@ -536,12 +536,7 @@ class _StandingsState extends State<NdrlFantasyStandingsScreen> {
                   (pick) => ListTile(
                     contentPadding: EdgeInsets.zero,
                     title: Text(
-                      _string(
-                        pick['driver_name'] ??
-                            pick['display_name'] ??
-                            pick['name'] ??
-                            'Driver',
-                      ),
+                      '${_string(pick['driver_display_name'] ?? pick['driver_full_name'] ?? pick['driver_name'] ?? pick['display_name'] ?? pick['name'] ?? 'Driver')}${pick['is_captain'] == true || _number(pick['is_captain']) == 1 ? '  ★ CAPTAIN' : ''}',
                       style: const TextStyle(color: Colors.white),
                     ),
                     subtitle: Text(

@@ -1,8 +1,9 @@
-import '../config/app_config.dart';
+﻿import '../config/app_config.dart';
 
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
@@ -17,15 +18,21 @@ const _api = '${AppConfig.baseUrl}/mobile/api/notify_history_api.php';
 const _credentialKey = 'ndrl_dev_device_credential';
 
 class NdrlAlertsScreen extends StatefulWidget {
-  const NdrlAlertsScreen({super.key, required this.deviceService});
+  const NdrlAlertsScreen({
+    super.key,
+    required this.deviceService,
+    this.isActive = false,
+  });
 
   final DeviceService deviceService;
+  final bool isActive;
 
   @override
   State<NdrlAlertsScreen> createState() => _NdrlAlertsScreenState();
 }
 
-class _NdrlAlertsScreenState extends State<NdrlAlertsScreen> {
+class _NdrlAlertsScreenState extends State<NdrlAlertsScreen>
+    with WidgetsBindingObserver {
   final _storage = const FlutterSecureStorage();
   final _client = http.Client();
   final _items = <_HistoryItem>[];
@@ -36,14 +43,46 @@ class _NdrlAlertsScreenState extends State<NdrlAlertsScreen> {
   String? _error;
   int _requestGeneration = 0;
 
+  StreamSubscription<RemoteMessage>? _foregroundSub;
+  StreamSubscription<RemoteMessage>? _openedAppSub;
+
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     unawaited(_refresh());
+
+    _foregroundSub = FirebaseMessaging.onMessage.listen((_) {
+      if (mounted) unawaited(_refresh());
+    });
+    _openedAppSub = FirebaseMessaging.onMessageOpenedApp.listen((_) {
+      if (mounted) unawaited(_refresh());
+    });
+  }
+
+  @override
+  void didUpdateWidget(covariant NdrlAlertsScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!oldWidget.isActive && widget.isActive && !_loading) {
+      unawaited(_refresh());
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed &&
+        widget.isActive &&
+        mounted &&
+        !_loading) {
+      unawaited(_refresh());
+    }
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _foregroundSub?.cancel();
+    _openedAppSub?.cancel();
     _requestGeneration++;
     _client.close();
     super.dispose();
@@ -211,7 +250,7 @@ class _NdrlAlertsScreenState extends State<NdrlAlertsScreen> {
             ],
           ),
           const Text(
-            'DEV TEST · NOT LIVE RACE NOTIFICATIONS',
+            'DEV TEST Â· NOT LIVE RACE NOTIFICATIONS',
             style: TextStyle(color: _gold, fontSize: 11),
           ),
           const SizedBox(height: 12),
@@ -379,7 +418,7 @@ class _AlertCard extends StatelessWidget {
             if (details.isNotEmpty) ...[
               const SizedBox(height: 9),
               Text(
-                details.join(' · '),
+                details.join(' Â· '),
                 style: const TextStyle(color: _gold, fontSize: 12),
               ),
             ],

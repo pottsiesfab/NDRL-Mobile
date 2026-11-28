@@ -1,30 +1,30 @@
 import 'dart:async';
 
-import '../services/season_context_service.dart';
-import '../services/device_service.dart';
-import '../widgets/push_permission_banner.dart';
-
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
 
-import 'staging_screen.dart';
+import '../services/auth_service.dart';
+import '../services/device_service.dart';
+import '../services/official_access_service.dart';
+import '../services/season_context_service.dart';
+import '../widgets/push_permission_banner.dart';
+import '../widgets/sponsor_ad_widget.dart';
+import 'about_ndrl_screen.dart';
+import 'account_screen.dart';
 import 'alerts_screen.dart';
-import 'notification_settings_screen.dart';
+import 'bounty_board_screen.dart';
+import 'diagnostics_screen.dart';
 import 'events_screen.dart';
-import 'sponsors_screen.dart';
-import 'season_points_screen.dart';
 import 'fantasy/fantasy_hub_screen.dart';
 import 'members_screen.dart';
-import '../widgets/sponsor_ad_widget.dart';
-import '../services/auth_service.dart';
-import 'account_screen.dart';
-import 'diagnostics_screen.dart';
-import 'about_ndrl_screen.dart';
-import 'news_screen.dart';
-import 'rules_screen.dart';
-import '../services/official_access_service.dart';
-import 'officials_dashboard_screen.dart';
-import 'bounty_board_screen.dart';
 import 'my_tech_cards_screen.dart';
+import 'news_screen.dart';
+import 'notification_settings_screen.dart';
+import 'officials_dashboard_screen.dart';
+import 'rules_screen.dart';
+import 'season_points_screen.dart';
+import 'sponsors_screen.dart';
+import 'staging_screen.dart';
 
 const ndrlBackground = Color(0xFF111111);
 const ndrlSurface = Color(0xFF242428);
@@ -47,13 +47,19 @@ class NdrlAppShell extends StatefulWidget {
 
 class _NdrlAppShellState extends State<NdrlAppShell> {
   int _selectedIndex = 0;
+  static const int _alertsIndex = 3;
   static const int _stagingIndex = 5;
+
   late final OfficialAccessService _officials;
   final _seasonContext = SeasonContextService();
   Timer? _contextTimer;
   bool _contextRequestInProgress = false;
   bool _appInForeground = true;
   int? _liveStagingEventId;
+
+  StreamSubscription<RemoteMessage>? _openedAppSub;
+  StreamSubscription<RemoteMessage>? _foregroundMsgSub;
+  String? _lastHandledMessageId;
 
   @override
   void initState() {
@@ -64,6 +70,102 @@ class _NdrlAppShellState extends State<NdrlAppShell> {
     _contextTimer = Timer.periodic(const Duration(seconds: 60), (_) {
       if (_appInForeground) _refreshContext();
     });
+    _setupPushRouting();
+  }
+
+  void _setupPushRouting() {
+    // 1. App was in background and user tapped the OS notification banner.
+    _openedAppSub = FirebaseMessaging.onMessageOpenedApp.listen((message) {
+      unawaited(_routeFromNotification(message));
+    });
+
+    // 2. App was terminated and cold-launched via notification tap.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      unawaited(() async {
+        final initial = await FirebaseMessaging.instance.getInitialMessage();
+        if (initial != null && mounted) {
+          await _routeFromNotification(initial);
+        }
+      }());
+    });
+
+    // 3. App is open in foreground: show an actionable in-app banner.
+    _foregroundMsgSub = FirebaseMessaging.onMessage.listen((message) {
+      if (!mounted) return;
+      final title = message.notification?.title ?? 'New NDRL Alert';
+      final body = message.notification?.body ?? '';
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            backgroundColor: ndrlSurface,
+            behavior: SnackBarBehavior.floating,
+            duration: const Duration(seconds: 5),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: const TextStyle(
+                    color: ndrlGold,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                if (body.isNotEmpty)
+                  Text(
+                    body,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: Colors.white),
+                  ),
+              ],
+            ),
+            action: SnackBarAction(
+              label: 'VIEW',
+              textColor: ndrlGold,
+              onPressed: () => unawaited(_routeFromNotification(message)),
+            ),
+          ),
+        );
+    });
+  }
+
+  Future<void> _routeFromNotification(RemoteMessage message) async {
+    if (!mounted) return;
+
+    // Deduplicate in case both initialMessage and stream fire for the same tap.
+    final dedupeKey =
+        message.messageId ?? message.data['message_id']?.toString();
+    if (dedupeKey != null && dedupeKey == _lastHandledMessageId) return;
+    _lastHandledMessageId = dedupeKey;
+
+    // Close any pushed sub-screens (e.g., Settings, Diagnostics, Rules) first.
+    Navigator.of(context).popUntil((route) => route.isFirst);
+
+    final data = message.data;
+    final kind = data['kind']?.toString().toLowerCase() ?? '';
+    final msgType = data['ndrl_message_type']?.toString().toLowerCase() ?? '';
+
+    if (kind == 'news' || msgType == 'news') {
+      _openFeature('NDRL News');
+      return;
+    }
+
+    if (msgType == 'staging') {
+      // Ensure live staging context is loaded (important on cold launch).
+      if (_liveStagingEventId == null) {
+        await _refreshContext();
+      }
+      if (!mounted) return;
+      if (_liveStagingEventId != null) {
+        setState(() => _selectedIndex = _stagingIndex);
+        return;
+      }
+    }
+
+    // Default for general race control alerts, weather/schedule updates, or fallback.
+    setState(() => _selectedIndex = _alertsIndex);
   }
 
   late final WidgetsBindingObserver _officialsLifecycle = _OfficialLifecycle(
@@ -80,6 +182,8 @@ class _NdrlAppShellState extends State<NdrlAppShell> {
 
   @override
   void dispose() {
+    _openedAppSub?.cancel();
+    _foregroundMsgSub?.cancel();
     _contextTimer?.cancel();
     WidgetsBinding.instance.removeObserver(_officialsLifecycle);
     _officials.dispose();
@@ -223,7 +327,10 @@ class _NdrlAppShellState extends State<NdrlAppShell> {
       ),
       NdrlAccountScreen(authService: widget.authService),
       const NdrlEventsScreen(),
-      NdrlAlertsScreen(deviceService: widget.deviceService),
+      NdrlAlertsScreen(
+        deviceService: widget.deviceService,
+        isActive: _selectedIndex == _alertsIndex,
+      ),
       ListenableBuilder(
         listenable: _officials,
         builder: (context, _) => _MoreScreen(
@@ -456,8 +563,6 @@ class SponsorPlacement extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Temporary visual placeholder.
-    // Future implementation will consume the sponsor API.
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
