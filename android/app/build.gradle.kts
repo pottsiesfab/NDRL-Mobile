@@ -1,4 +1,4 @@
-import java.util.Base64
+﻿import java.util.Base64
 import java.util.Properties
 import java.io.FileInputStream
 
@@ -83,13 +83,9 @@ val dartDefines = if (project.hasProperty("dart-defines")) {
 
 val appEnv = if (dartDefines["APP_ENV"] == "prod") "prod" else "dev"
 
-tasks.matching { it.name.contains("GoogleServices") }.configureEach {
-    doFirst {
-        val src = file("firebase/$appEnv/google-services.json")
-        val dst = file("google-services.json")
-        if (src.exists()) {
-            src.copyTo(dst, overwrite = true)
-            println("NDRL Firebase: Copied $appEnv google-services.json -> app/google-services.json")
-        }
-    }
+val srcGoogleServices = file("firebase/$appEnv/google-services.json")
+val dstGoogleServices = file("google-services.json")
+if (srcGoogleServices.exists()) {
+    srcGoogleServices.copyTo(dstGoogleServices, overwrite = true)
+    println("NDRL Firebase: Copied $appEnv google-services.json -> app/google-services.json")
 }
