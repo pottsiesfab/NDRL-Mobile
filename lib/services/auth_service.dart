@@ -11,9 +11,10 @@ import 'package:image_picker/image_picker.dart';
 import 'device_service.dart';
 
 const _authApi = '${AppConfig.baseUrl}/mobile/api/mobile_auth_api.php';
-const _deviceCredentialKey = 'ndrl_dev_device_credential';
-const _accessKey = 'ndrl_dev_member_access';
-const _refreshKey = 'ndrl_dev_member_refresh';
+const _deviceCredentialKey = 'ndrl_${AppConfig.environment}_device_credential';
+const _accessKey = 'ndrl_${AppConfig.environment}_member_access';
+const _refreshKey = 'ndrl_${AppConfig.environment}_member_refresh';
+final _envLabel = 'NDRL ${AppConfig.environment.toUpperCase()}';
 
 class AuthException implements Exception {
   const AuthException(this.message);
@@ -99,7 +100,7 @@ class AuthService extends ChangeNotifier {
     } on FormatException {
       throw const AuthException('Invalid server response');
     } catch (_) {
-      throw const AuthException('Unable to connect to NDRL DEV');
+      throw AuthException('Unable to connect to $_envLabel');
     }
   }
 
@@ -180,7 +181,7 @@ class AuthService extends ChangeNotifier {
     _notify();
   }
 
-  /// Authenticated GET for DEV APIs; refreshes once if the access token expires.
+  /// Authenticated GET for NDRL APIs; refreshes once if the access token expires.
   Future<Map<String, dynamic>> authorizedGet(Uri uri) async {
     if (_access == null) {
       if (_refresh == null) throw const AuthException('Please sign in');
@@ -221,7 +222,7 @@ class AuthService extends ChangeNotifier {
     } on FormatException {
       throw const AuthException('Invalid server response');
     } catch (_) {
-      throw const AuthException('Unable to connect to NDRL DEV');
+      throw AuthException('Unable to connect to $_envLabel');
     }
   }
 
@@ -274,7 +275,7 @@ class AuthService extends ChangeNotifier {
     } on FormatException {
       throw const AuthException('Invalid server response');
     } catch (_) {
-      throw const AuthException('Unable to connect to NDRL DEV');
+      throw AuthException('Unable to connect to $_envLabel');
     }
   }
 
@@ -475,7 +476,7 @@ class AuthService extends ChangeNotifier {
     } on FormatException {
       throw const AuthException('Invalid server response');
     } catch (_) {
-      throw const AuthException('Unable to connect to NDRL DEV');
+      throw AuthException('Unable to connect to $_envLabel');
     }
   }
 
@@ -534,11 +535,15 @@ class AuthService extends ChangeNotifier {
     loading = true;
     _notify();
     try {
+      final cleanedEmail = email
+          .replaceAll(RegExp(r'[\s ​-‍﻿]+'), '')
+          .trim();
+      final cleanedPin = pin.trim();
       final deviceCredential = await _deviceCredential();
       final result = await _request(
         'login',
         deviceCredential: deviceCredential,
-        body: {'email': email.trim(), 'pin': pin},
+        body: {'email': cleanedEmail, 'pin': cleanedPin},
       );
       await _saveTokens(result);
       final value = result['account'];
@@ -633,9 +638,12 @@ class AuthService extends ChangeNotifier {
     required String email,
     String mode = 'claim',
   }) async {
+    final cleanedEmail = email
+        .replaceAll(RegExp(r'[\s ​-‍﻿]+'), '')
+        .trim();
     return _request(
       'request_token',
-      body: {'email': email.trim(), 'mode': mode},
+      body: {'email': cleanedEmail, 'mode': mode},
     );
   }
 

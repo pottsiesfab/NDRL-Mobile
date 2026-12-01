@@ -11,10 +11,10 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 
 const _deviceApi = '${AppConfig.baseUrl}/mobile/api/notify_device_api.php';
-const _credentialKey = 'ndrl_dev_device_credential';
-const _deviceIdKey = 'ndrl_dev_device_id';
+const _credentialKey = 'ndrl_${AppConfig.environment}_device_credential';
+const _deviceIdKey = 'ndrl_${AppConfig.environment}_device_id';
 
-/// Owns DEV device identity and FCM registration independently of any screen.
+/// Owns environment-scoped device identity and FCM registration independently of any screen.
 /// Firebase.initializeApp must be called before start().
 class DeviceService extends ChangeNotifier {
   DeviceService({FlutterSecureStorage? storage, http.Client? client})
@@ -99,7 +99,7 @@ class DeviceService extends ChangeNotifier {
   Future<void> start() {
     if (_startInProgress != null) return _startInProgress!;
     final task = _initialize();
-    _startInProgress = task;
+    _startInProgress = task.whenComplete(() => _startInProgress = null);
     return task;
   }
 
@@ -117,14 +117,14 @@ class DeviceService extends ChangeNotifier {
       permission = settings.authorizationStatus.name;
       _notify();
 
-      _tokenSubscription = messaging.onTokenRefresh.listen((newToken) {
+      _tokenSubscription ??= messaging.onTokenRefresh.listen((newToken) {
         if (_disposed) return;
         _token = newToken;
         _notify();
         unawaited(syncTokenToServer());
       });
 
-      _messageSubscription = FirebaseMessaging.onMessage.listen((message) {
+      _messageSubscription ??= FirebaseMessaging.onMessage.listen((message) {
         if (_disposed) return;
         lastMessage =
             message.notification?.title ??
@@ -140,15 +140,26 @@ class DeviceService extends ChangeNotifier {
       deviceId = int.tryParse(savedDeviceId ?? '');
 
       if (_credential != null) {
-        final me = await _api('me', credential: _credential);
-        if (_disposed) return;
-        final device = me['device'];
-        if (device is Map<String, dynamic>) {
-          deviceId = (device['device_id'] as num).toInt();
+        try {
+          final me = await _api('me', credential: _credential);
+          if (_disposed) return;
+          final device = me['device'];
+          if (device is Map<String, dynamic>) {
+            deviceId = (device['device_id'] as num).toInt();
+          }
+        } on StateError catch (e) {
+          // If the stored credential is rejected with HTTP 401 (e.g., stale or
+          // cross-environment credential in iOS Keychain), clear it and re-register.
+          if (!e.message.contains('HTTP 401')) rethrow;
+          await _storage.delete(key: _credentialKey);
+          await _storage.delete(key: _deviceIdKey);
+          if (_disposed) return;
+          _credential = null;
+          deviceId = null;
         }
-      } else {
-        // Never create a new identity when an existing credential has a
-        // temporary connection or authentication error.
+      }
+
+      if (_credential == null) {
         final registered = await _api(
           'register',
           data: {'platform': Platform.isIOS ? 'ios' : 'android'},
@@ -206,7 +217,6 @@ class DeviceService extends ChangeNotifier {
     }
   }
 
-  /// Prompts for permission if not yet asked, or opens OS notification settings if denied.
   /// Prompts for permission if not yet asked, or opens OS app settings if denied.
   Future<void> enableNotifications() async {
     if (_disposed) return;
@@ -313,7 +323,8 @@ class DeviceService extends ChangeNotifier {
       );
       if (_disposed) return;
       serverHasToken = result['push_token_registered'] == true;
-      serverStatus = 'Device $deviceId: FCM token saved in NDRL DEV';
+      serverStatus =
+          'Device $deviceId: FCM token saved in NDRL ${AppConfig.environment.toUpperCase()}';
       _notify();
     } catch (e) {
       if (_disposed) return;
