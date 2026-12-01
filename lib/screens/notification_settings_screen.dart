@@ -1,4 +1,4 @@
-import 'dart:async';
+﻿import 'dart:async';
 import 'dart:convert';
 
 import '../config/app_config.dart';
@@ -64,6 +64,7 @@ class _NdrlNotificationSettingsScreenState
   }) async {
     // DeviceService creates and stores this credential. Never create a second
     // device identity or display the credential in the UI.
+    await widget.deviceService.start();
     final credential = await _storage.read(key: _credentialKey);
     if (credential == null || credential.isEmpty) {
       throw StateError('Device registration is not ready. Try again shortly.');
@@ -349,7 +350,7 @@ class _NdrlNotificationSettingsScreenState
             ],
           ),
           const Text(
-            'DEV TEST · NOT LIVE RACE NOTIFICATIONS',
+            'DEV TEST Â· NOT LIVE RACE NOTIFICATIONS',
             style: TextStyle(color: _gold, fontSize: 11),
           ),
           const SizedBox(height: 16),

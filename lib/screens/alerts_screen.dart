@@ -15,7 +15,7 @@ const _surface = Color(0xFF242428);
 const _gold = Color(0xFFD1AC67);
 const _red = Color(0xFFB91C1C);
 const _api = '${AppConfig.baseUrl}/mobile/api/notify_history_api.php';
-const _credentialKey = 'ndrl_dev_device_credential';
+const _credentialKey = 'ndrl_${AppConfig.environment}_device_credential';
 
 class NdrlAlertsScreen extends StatefulWidget {
   const NdrlAlertsScreen({
@@ -89,6 +89,7 @@ class _NdrlAlertsScreenState extends State<NdrlAlertsScreen>
   }
 
   Future<Map<String, dynamic>> _fetch({int? beforeId}) async {
+    await widget.deviceService.start();
     final credential = await _storage.read(key: _credentialKey);
     if (credential == null || credential.isEmpty) {
       throw StateError('Device registration is not ready. Please try again.');
@@ -250,7 +251,7 @@ class _NdrlAlertsScreenState extends State<NdrlAlertsScreen>
             ],
           ),
           const Text(
-            'DEV TEST Â· NOT LIVE RACE NOTIFICATIONS',
+            'RACE NOTIFICATIONS ARCHIVE',
             style: TextStyle(color: _gold, fontSize: 11),
           ),
           const SizedBox(height: 12),
