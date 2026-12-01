@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
+import 'package:firebase_core/firebase_core.dart';
 
 import '../services/auth_service.dart';
 import '../services/device_service.dart';
@@ -74,6 +75,8 @@ class _NdrlAppShellState extends State<NdrlAppShell> {
   }
 
   void _setupPushRouting() {
+    if (Firebase.apps.isEmpty) return;
+
     // 1. App was in background and user tapped the OS notification banner.
     _openedAppSub = FirebaseMessaging.onMessageOpenedApp.listen((message) {
       unawaited(_routeFromNotification(message));
