@@ -26,6 +26,7 @@ import 'rules_screen.dart';
 import 'season_points_screen.dart';
 import 'sponsors_screen.dart';
 import 'staging_screen.dart';
+import 'practice_tree_screen.dart';
 
 const ndrlBackground = Color(0xFF111111);
 const ndrlSurface = Color(0xFF242428);
@@ -260,7 +261,9 @@ class _NdrlAppShellState extends State<NdrlAppShell> {
   void _openFeature(String title) {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => title == 'My Tech Cards'
+        builder: (_) => title == 'Practice Tree'
+            ? const PracticeTreeScreen()
+            : title == 'My Tech Cards'
             ? NdrlMyTechCardsScreen(authService: widget.authService)
             : title == 'Bounty Board'
             ? NdrlBountyBoardScreen(authService: widget.authService)
@@ -688,6 +691,12 @@ class _MoreScreen extends StatelessWidget {
         ),
         const SizedBox(height: 24),
         const _MoreSectionHeading('RACING & COMMUNITY'),
+        _MoreLinkCard(
+          title: 'Practice Tree',
+          description: 'Practice Sportsman & Pro lights with delay box',
+          icon: Icons.traffic,
+          onTap: () => onOpenFeature('Practice Tree'),
+        ),
         _MoreLinkCard(
           title: 'Season Points',
           description: 'Championship standings and rankings',
