@@ -59,10 +59,10 @@ class DevFirebaseOptions {
 
   static const FirebaseOptions ios = FirebaseOptions(
     apiKey: 'AIzaSyDePAXlFHjEV_QGdMcbKHxXqZnwuPMultM',
-    appId: '1:1045907764607:ios:622dd2e5e3e30043de164a',
+    appId: '1:1045907764607:ios:9db35edfdb267a05de164a',
     messagingSenderId: '1045907764607',
     projectId: 'ndrl-notifications-dev',
     storageBucket: 'ndrl-notifications-dev.firebasestorage.app',
-    iosBundleId: 'com.nostalgiadragleague.ndrlMobile',
+    iosBundleId: 'com.nostalgiadragleague.ndrlMobile.dev',
   );
 }
