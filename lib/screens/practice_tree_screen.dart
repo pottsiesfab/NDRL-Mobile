@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 
 import '../features/practice_tree/tree_engine.dart';
 import '../features/practice_tree/tree_models.dart';
@@ -127,14 +127,17 @@ class _PracticeTreeScreenState extends State<PracticeTreeScreen> {
                       ),
                     ),
                     Text(
-                      'Leave on last amber (Sportsman) or 3 ambers (Pro)',
-                      style: TextStyle(color: Colors.white70, fontSize: 12),
+                      '+ adds time (if too fast) · - removes time (if too slow)',
+                      style: const TextStyle(
+                        color: Colors.white70,
+                        fontSize: 12,
+                      ),
                     ),
                   ],
                 ),
               ),
               Text(
-                _engine.formattedDelayBox,
+                _engine.formattedDialIn,
                 style: const TextStyle(
                   color: Colors.white,
                   fontSize: 22,
@@ -149,19 +152,19 @@ class _PracticeTreeScreenState extends State<PracticeTreeScreen> {
             children: [
               _stepButton(
                 '-.010',
-                () => _engine.setDelayBoxMs(_engine.delayBoxMs - 10),
+                () => _engine.setDialInMs(_engine.dialInMs - 10),
               ),
               _stepButton(
                 '-.001',
-                () => _engine.setDelayBoxMs(_engine.delayBoxMs - 1),
+                () => _engine.setDialInMs(_engine.dialInMs - 1),
               ),
               _stepButton(
                 '+.001',
-                () => _engine.setDelayBoxMs(_engine.delayBoxMs + 1),
+                () => _engine.setDialInMs(_engine.dialInMs + 1),
               ),
               _stepButton(
                 '+.010',
-                () => _engine.setDelayBoxMs(_engine.delayBoxMs + 10),
+                () => _engine.setDialInMs(_engine.dialInMs + 10),
               ),
             ],
           ),
@@ -196,9 +199,9 @@ class _PracticeTreeScreenState extends State<PracticeTreeScreen> {
 
     final statusText = switch (_engine.phase) {
       TreePhase.idle => 'HOLD TRANSBRAKE TO STAGE',
-      TreePhase.waitingOpponent => 'STAGED — OTHER CAR STAGING...',
-      TreePhase.adjustingFinger => 'ADJUST FINGER — RELEASE TO CANCEL',
-      TreePhase.armed => 'BOTH STAGED — TREE ARMING...',
+      TreePhase.waitingOpponent => 'STAGED â€” OTHER CAR STAGING...',
+      TreePhase.adjustingFinger => 'ADJUST FINGER â€” RELEASE TO CANCEL',
+      TreePhase.armed => 'BOTH STAGED â€” TREE ARMING...',
       TreePhase.running => 'RELEASE ON TRIGGER AMBER!',
       TreePhase.delayHolding => 'DELAY BOX HOLDING...',
       TreePhase.finished => 'HOLD AGAIN FOR NEXT PASS',
@@ -294,8 +297,8 @@ class _PracticeTreeScreenState extends State<PracticeTreeScreen> {
             children: [
               Text(
                 run.isRedLight
-                    ? 'LAST RUN · RED LIGHT FOUL'
-                    : 'LAST RUN · GREEN',
+                    ? 'LAST RUN Â· RED LIGHT FOUL'
+                    : 'LAST RUN Â· GREEN',
                 style: TextStyle(
                   color: rtColor,
                   fontWeight: FontWeight.w900,
@@ -305,7 +308,7 @@ class _PracticeTreeScreenState extends State<PracticeTreeScreen> {
               ),
               const Spacer(),
               Text(
-                'Delay: ${run.formattedDelay}',
+                'Delay: ${run.formattedDialIn}',
                 style: const TextStyle(color: Colors.white70, fontSize: 12),
               ),
             ],
@@ -318,11 +321,7 @@ class _PracticeTreeScreenState extends State<PracticeTreeScreen> {
               ),
               const SizedBox(width: 12),
               Expanded(
-                child: _metricTile(
-                  'TRIGGER RT',
-                  run.formattedStimulusRt,
-                  _gold,
-                ),
+                child: _metricTile('TRIGGER RT', run.formattedTriggerRt, _gold),
               ),
             ],
           ),
@@ -530,7 +529,7 @@ class _PracticeTreeScreenState extends State<PracticeTreeScreen> {
           const SizedBox(height: 4),
           Text(
             isStageFirst
-                ? 'You light Stage first; the other car pulls in randomly 0.6s–1.8s later.'
+                ? 'You light Stage first; the other car pulls in randomly 0.6sâ€“1.8s later.'
                 : 'The other car stages first; the tree arms as soon as you stage.',
             style: const TextStyle(color: Colors.white60, fontSize: 12),
           ),
@@ -613,14 +612,14 @@ class _PracticeTreeScreenState extends State<PracticeTreeScreen> {
                       color: run.isRedLight ? _red : _green,
                     ),
                     title: Text(
-                      'RT ${run.formattedRt}  •  Trigger ${run.formattedStimulusRt}',
+                      'RT ${run.formattedRt}  â€¢  Trigger ${run.formattedTriggerRt}',
                       style: const TextStyle(
                         color: Colors.white,
                         fontWeight: FontWeight.w800,
                       ),
                     ),
                     subtitle: Text(
-                      'Delay ${run.formattedDelay}',
+                      'Delay ${run.formattedDialIn}',
                       style: const TextStyle(color: Colors.white60),
                     ),
                   ),

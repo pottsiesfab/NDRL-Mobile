@@ -24,15 +24,7 @@ enum TreeMode {
 
 enum StageOrderPreference { stageFirst, stageSecond }
 
-enum TreeHandedness {
-  rightHanded,
-  leftHanded;
-
-  String get label => switch (this) {
-    TreeHandedness.rightHanded => 'Right-Handed',
-    TreeHandedness.leftHanded => 'Left-Handed',
-  };
-}
+enum TreeHandedness { rightHanded, leftHanded }
 
 enum TreePhase {
   idle, // Pre-stage lit; waiting to stage
@@ -40,8 +32,61 @@ enum TreePhase {
   adjustingFinger, // Both staged; 250ms grace window before tree arms (release cancels cleanly)
   armed, // Tree countdown/drop delay active; release launches
   running, // Tree bulbs actively dropping; release launches
-  delayHolding, // Driver released on amber; delay box counting down to car leave
-  finished, // Run completed (green or red)
+  delayHolding, // Optional hold before completing run
+  finished, // Run completed
+}
+
+/// Configuration fetched from NDRL backend (with local defaults as fallback).
+class PracticeTreeConfig {
+  const PracticeTreeConfig({
+    this.humanBaselineMs =
+        160, // .160s average human baseline off trigger amber
+    this.redLightPenaltyMs = 50, // +.050s worst-ball base + |red light|
+    this.lastTenWindowSize = 10,
+  });
+
+  final int humanBaselineMs;
+  final int redLightPenaltyMs;
+  final int lastTenWindowSize;
+
+  String get formattedHumanBaseline =>
+      PracticeRunResult.formatDragSeconds(humanBaselineMs);
+
+  String get formattedRedLightPenalty =>
+      PracticeRunResult.formatDragSeconds(redLightPenaltyMs);
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+    'human_baseline_ms': humanBaselineMs,
+    'red_light_penalty_ms': redLightPenaltyMs,
+    'last_ten_window_size': lastTenWindowSize,
+  };
+
+  factory PracticeTreeConfig.fromJson(Map<String, dynamic> json) {
+    final source = json['config'] is Map<String, dynamic>
+        ? json['config'] as Map<String, dynamic>
+        : json;
+
+    int parseInt(Object? raw, int fallback) {
+      if (raw is int) return raw;
+      if (raw is num) return raw.round();
+      return int.tryParse(raw?.toString() ?? '') ?? fallback;
+    }
+
+    return PracticeTreeConfig(
+      humanBaselineMs: parseInt(
+        source['human_baseline_ms'],
+        160,
+      ).clamp(0, 1000),
+      redLightPenaltyMs: parseInt(
+        source['red_light_penalty_ms'],
+        50,
+      ).clamp(0, 2000),
+      lastTenWindowSize: parseInt(
+        source['last_ten_window_size'],
+        10,
+      ).clamp(1, 50),
+    );
+  }
 }
 
 class LaneBulbState {
@@ -115,59 +160,49 @@ class PracticeRunResult {
     required this.id,
     required this.mode,
     required this.reactionTimeMs,
-    required this.driverStimulusRtMs,
-    required this.delayBoxMs,
+    required this.rawTriggerRtMs,
+    required this.humanBaselineMs,
+    required this.dialInMs,
+    required this.redLightPenaltyMs,
     required this.stageOrder,
     required this.recordedAt,
-    this.committedToLeaderboard = false,
   });
 
   final String id;
   final TreeMode mode;
 
-  /// Official reaction time relative to GREEN (in milliseconds).
-  /// >= 0 is green (e.g., 4 = .004), < 0 is red light (e.g., -3 = -.003).
+  /// Dialed reaction time relative to the trigger amber after factoring in
+  /// human reaction baseline and user dial-in (+ adds, - subtracts).
   final int reactionTimeMs;
 
-  /// Raw human reaction time from the visual trigger (last amber on Sportsman,
-  /// 3 ambers on Pro) to button release, in milliseconds.
-  final int driverStimulusRtMs;
+  /// Raw reaction time from trigger amber (last amber on Sportsman,
+  /// all 3 ambers on Pro) to release, in milliseconds.
+  final int rawTriggerRtMs;
 
-  /// Delay box setting applied on this pass, in milliseconds.
-  final int delayBoxMs;
+  final int humanBaselineMs;
+  final int dialInMs;
+
+  /// Base penalty (e.g. 50ms = .050) added to |reactionTimeMs| on red lights.
+  final int redLightPenaltyMs;
 
   final StageOrderPreference stageOrder;
   final DateTime recordedAt;
 
-  /// True only if the user explicitly clicked to include this run in their
-  /// leaderboard average.
-  final bool committedToLeaderboard;
-
   bool get isRedLight => reactionTimeMs < 0;
-
   bool get isPerfectLight => reactionTimeMs == 0;
 
+  /// Worst-ball scored RT for averages:
+  /// - Red light: penaltyBase + |reactionTimeMs| (e.g. .050 + deep red)
+  /// - Green/0: reactionTimeMs
+  int get scoredReactionTimeMs =>
+      isRedLight ? (redLightPenaltyMs + reactionTimeMs.abs()) : reactionTimeMs;
+
   String get formattedRt => formatDragSeconds(reactionTimeMs);
+  String get formattedScoredRt => formatDragSeconds(scoredReactionTimeMs);
+  String get formattedTriggerRt => formatDragSeconds(rawTriggerRtMs);
+  String get formattedDialIn => formatDragSeconds(dialInMs);
+  String get formattedBaseline => formatDragSeconds(humanBaselineMs);
 
-  String get formattedStimulusRt => formatDragSeconds(driverStimulusRtMs);
-
-  String get formattedDelay => formatDragSeconds(delayBoxMs);
-
-  PracticeRunResult copyWith({bool? committedToLeaderboard}) {
-    return PracticeRunResult(
-      id: id,
-      mode: mode,
-      reactionTimeMs: reactionTimeMs,
-      driverStimulusRtMs: driverStimulusRtMs,
-      delayBoxMs: delayBoxMs,
-      stageOrder: stageOrder,
-      recordedAt: recordedAt,
-      committedToLeaderboard:
-          committedToLeaderboard ?? this.committedToLeaderboard,
-    );
-  }
-
-  /// Formats any millisecond duration as drag-strip seconds (.000 / 1.250 / -.004).
   static String formatDragSeconds(int ms) {
     final negative = ms < 0;
     final absMs = ms.abs();
@@ -181,23 +216,29 @@ class PracticeRunResult {
   }
 }
 
-/// Reusable stats aggregator for Free Practice, Opt-In Leaderboard, or Tournaments.
 class TreeStatsSummary {
   const TreeStatsSummary({
     required this.totalRuns,
     required this.greenRuns,
     required this.redLights,
+    required this.averageScoredRtMs,
     required this.averageGreenRtMs,
     required this.bestGreenRtMs,
-    required this.averageStimulusRtMs,
+    required this.averageTriggerRtMs,
   });
 
   final int totalRuns;
   final int greenRuns;
   final int redLights;
+
+  /// Rolling average using worst-ball scoring on all passes in the sample.
+  final double? averageScoredRtMs;
+
+  /// Reference average of clean green passes only.
   final double? averageGreenRtMs;
+
   final int? bestGreenRtMs;
-  final double? averageStimulusRtMs;
+  final double? averageTriggerRtMs;
 
   factory TreeStatsSummary.fromRuns(Iterable<PracticeRunResult> runs) {
     final all = runs.toList();
@@ -206,11 +247,18 @@ class TreeStatsSummary {
         totalRuns: 0,
         greenRuns: 0,
         redLights: 0,
+        averageScoredRtMs: null,
         averageGreenRtMs: null,
         bestGreenRtMs: null,
-        averageStimulusRtMs: null,
+        averageTriggerRtMs: null,
       );
     }
+
+    final scoredSum = all.fold<int>(
+      0,
+      (acc, r) => acc + r.scoredReactionTimeMs,
+    );
+    final avgScored = scoredSum / all.length;
 
     final greens = all.where((r) => !r.isRedLight).toList();
     final reds = all.length - greens.length;
@@ -225,16 +273,17 @@ class TreeStatsSummary {
           .reduce((a, b) => a < b ? a : b);
     }
 
-    final stimSum = all.fold<int>(0, (acc, r) => acc + r.driverStimulusRtMs);
-    final avgStim = stimSum / all.length;
+    final trigSum = all.fold<int>(0, (acc, r) => acc + r.rawTriggerRtMs);
+    final avgTrig = trigSum / all.length;
 
     return TreeStatsSummary(
       totalRuns: all.length,
       greenRuns: greens.length,
       redLights: reds,
+      averageScoredRtMs: avgScored,
       averageGreenRtMs: avgGreen,
       bestGreenRtMs: bestGreen,
-      averageStimulusRtMs: avgStim,
+      averageTriggerRtMs: avgTrig,
     );
   }
 }

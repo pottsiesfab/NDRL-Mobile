@@ -1,8 +1,12 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../config/app_config.dart';
 import 'tree_models.dart';
 
 class PracticeTreeEngine extends ChangeNotifier {
@@ -10,21 +14,35 @@ class PracticeTreeEngine extends ChangeNotifier {
     TreeMode initialMode = TreeMode.sportsman,
     StageOrderPreference initialStageOrder = StageOrderPreference.stageFirst,
     TreeHandedness initialHandedness = TreeHandedness.rightHanded,
-    int sportsmanDelayMs = 330,
-    int proDelayMs = 0,
+    PracticeTreeConfig config = const PracticeTreeConfig(),
+    int initialDialInMs = 0,
     bool randomizeDropDelay = true,
+    http.Client? httpClient,
     Random? random,
   }) : _mode = initialMode,
        _stageOrder = initialStageOrder,
        _handedness = initialHandedness,
-       _sportsmanDelayMs = sportsmanDelayMs,
-       _proDelayMs = proDelayMs,
+       _config = config,
+       _sportsmanDialInMs = initialDialInMs.clamp(-1000, 1000),
+       _proDialInMs = initialDialInMs.clamp(-1000, 1000),
        _randomizeDropDelay = randomizeDropDelay,
-       _random = random ?? Random();
+       _http = httpClient ?? http.Client(),
+       _ownsHttpClient = httpClient == null,
+       _random = random ?? Random() {
+    unawaited(restorePersistedSettings());
+    unawaited(syncConfigFromServer());
+  }
 
   static const int fingerAdjustGraceMs = 250;
-  static const int lastTenWindowSize = 10;
 
+  static String get _envPrefix =>
+      'ndrl_${AppConfig.environment}_practice_tree_';
+  static String get _sportsmanDialKey => '${_envPrefix}sportsman_dial_ms';
+  static String get _proDialKey => '${_envPrefix}pro_dial_ms';
+  static String get _configCacheKey => '${_envPrefix}config_json';
+
+  final http.Client _http;
+  final bool _ownsHttpClient;
   final Random _random;
   final Stopwatch _stopwatch = Stopwatch();
   final List<Timer> _scheduledTimers = <Timer>[];
@@ -35,15 +53,16 @@ class PracticeTreeEngine extends ChangeNotifier {
   TreeMode _mode;
   StageOrderPreference _stageOrder;
   TreeHandedness _handedness;
+  PracticeTreeConfig _config;
   TreePhase _phase = TreePhase.idle;
   TreeBulbState _bulbs = const TreeBulbState();
 
-  int _sportsmanDelayMs;
-  int _proDelayMs;
+  int _sportsmanDialInMs;
+  int _proDialInMs;
   bool _randomizeDropDelay;
+  bool _configSyncedFromServer = false;
 
   int _firstAmberAtMs = 0;
-  int _greenAtMs = 0;
   int _stimulusAtMs = 0;
   int _runCounter = 0;
 
@@ -54,40 +73,141 @@ class PracticeTreeEngine extends ChangeNotifier {
   TreeMode get mode => _mode;
   StageOrderPreference get stageOrder => _stageOrder;
   TreeHandedness get handedness => _handedness;
+  PracticeTreeConfig get config => _config;
   TreePhase get phase => _phase;
   TreeBulbState get bulbs => _bulbs;
   PracticeRunResult? get lastResult => _lastResult;
   bool get randomizeDropDelay => _randomizeDropDelay;
+  bool get configSyncedFromServer => _configSyncedFromServer;
 
-  int get delayBoxMs =>
-      _mode == TreeMode.sportsman ? _sportsmanDelayMs : _proDelayMs;
+  int get humanBaselineMs => _config.humanBaselineMs;
+  String get formattedHumanBaseline => _config.formattedHumanBaseline;
 
-  String get formattedDelayBox =>
-      PracticeRunResult.formatDragSeconds(delayBoxMs);
+  int get redLightPenaltyMs => _config.redLightPenaltyMs;
+  String get formattedRedLightPenalty => _config.formattedRedLightPenalty;
+
+  int get dialInMs =>
+      _mode == TreeMode.sportsman ? _sportsmanDialInMs : _proDialInMs;
+
+  String get formattedDialIn => PracticeRunResult.formatDragSeconds(dialInMs);
 
   List<PracticeRunResult> get allRuns => List.unmodifiable(_runs);
 
-  /// Runs for the active tree mode (newest first).
   List<PracticeRunResult> get currentModeRuns =>
       _runs.where((r) => r.mode == _mode).toList(growable: false);
 
-  /// Rolling window of up to the last 10 runs for the active tree mode.
   List<PracticeRunResult> get lastTenRuns =>
-      currentModeRuns.take(lastTenWindowSize).toList(growable: false);
+      currentModeRuns.take(_config.lastTenWindowSize).toList(growable: false);
 
-  /// Stats across ALL practice runs for the active tree mode.
   TreeStatsSummary get practiceSummary =>
       TreeStatsSummary.fromRuns(currentModeRuns);
 
-  /// Rolling stats across the LAST 10 runs for the active tree mode.
   TreeStatsSummary get lastTenSummary => TreeStatsSummary.fromRuns(lastTenRuns);
 
-  /// The Last 10 Average snapshot most recently submitted to the leaderboard
-  /// for the active tree mode (null if none submitted yet).
   TreeStatsSummary? get submittedLeaderboardSummary =>
       _submittedLastTenByMode[_mode];
 
   bool get canSubmitLastTenAverage => lastTenRuns.isNotEmpty;
+
+  // --- Persistence & Server Config Sync ---
+
+  Future<void> restorePersistedSettings() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final savedSportsman = prefs.getInt(_sportsmanDialKey);
+      final savedPro = prefs.getInt(_proDialKey);
+      final cachedConfigRaw = prefs.getString(_configCacheKey);
+
+      var changed = false;
+      if (savedSportsman != null) {
+        final clamped = savedSportsman.clamp(-1000, 1000);
+        if (_sportsmanDialInMs != clamped) {
+          _sportsmanDialInMs = clamped;
+          changed = true;
+        }
+      }
+      if (savedPro != null) {
+        final clamped = savedPro.clamp(-1000, 1000);
+        if (_proDialInMs != clamped) {
+          _proDialInMs = clamped;
+          changed = true;
+        }
+      }
+      if (!_configSyncedFromServer &&
+          cachedConfigRaw != null &&
+          cachedConfigRaw.isNotEmpty) {
+        final decoded = jsonDecode(cachedConfigRaw);
+        if (decoded is Map<String, dynamic>) {
+          _config = PracticeTreeConfig.fromJson(decoded);
+          changed = true;
+        }
+      }
+
+      if (changed) {
+        notifyListeners();
+      }
+    } catch (_) {
+      // Keep in-memory defaults if storage is unavailable.
+    }
+  }
+
+  Future<void> _persistDialIns() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setInt(_sportsmanDialKey, _sportsmanDialInMs);
+      await prefs.setInt(_proDialKey, _proDialInMs);
+    } catch (_) {
+      // Ignore storage errors on restricted devices.
+    }
+  }
+
+  Future<void> _cacheConfig(PracticeTreeConfig cfg) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_configCacheKey, jsonEncode(cfg.toJson()));
+    } catch (_) {
+      // Ignore cache write failures.
+    }
+  }
+
+  /// Pulls human_baseline_ms, red_light_penalty_ms, and last_ten_window_size
+  /// from the ndrl_fantasy backend endpoint when available.
+  Future<void> syncConfigFromServer({Uri? endpoint}) async {
+    final uri =
+        endpoint ??
+        Uri.parse(
+          '${AppConfig.baseUrl}/mobile/api/practice_tree_api.php',
+        ).replace(queryParameters: const <String, String>{'action': 'config'});
+
+    try {
+      final response = await _http
+          .get(
+            uri,
+            headers: const <String, String>{'Accept': 'application/json'},
+          )
+          .timeout(const Duration(seconds: 8));
+      if (response.statusCode < 200 || response.statusCode >= 300) return;
+
+      final decoded = jsonDecode(response.body);
+      if (decoded is! Map<String, dynamic>) return;
+      if (decoded['ok'] == false || decoded['success'] == false) return;
+
+      final parsed = PracticeTreeConfig.fromJson(decoded);
+      _config = parsed;
+      _configSyncedFromServer = true;
+      await _cacheConfig(parsed);
+      notifyListeners();
+    } catch (_) {
+      // Offline or pre-deployment fallback: local/cached config stays active.
+    }
+  }
+
+  void applyServerConfig(PracticeTreeConfig newConfig) {
+    _config = newConfig;
+    _configSyncedFromServer = true;
+    unawaited(_cacheConfig(newConfig));
+    notifyListeners();
+  }
 
   // --- Configuration ---
 
@@ -111,15 +231,16 @@ class PracticeTreeEngine extends ChangeNotifier {
     notifyListeners();
   }
 
-  void setDelayBoxMs(int ms) {
-    final clamped = ms.clamp(0, 1500);
+  void setDialInMs(int ms) {
+    final clamped = ms.clamp(-1000, 1000);
     if (_mode == TreeMode.sportsman) {
-      if (_sportsmanDelayMs == clamped) return;
-      _sportsmanDelayMs = clamped;
+      if (_sportsmanDialInMs == clamped) return;
+      _sportsmanDialInMs = clamped;
     } else {
-      if (_proDelayMs == clamped) return;
-      _proDelayMs = clamped;
+      if (_proDialInMs == clamped) return;
+      _proDialInMs = clamped;
     }
+    unawaited(_persistDialIns());
     notifyListeners();
   }
 
@@ -210,7 +331,6 @@ class PracticeTreeEngine extends ChangeNotifier {
 
     _firstAmberAtMs = nowMs + dropDelayMs;
     _stimulusAtMs = _firstAmberAtMs + _mode.stimulusOffsetMs;
-    _greenAtMs = _firstAmberAtMs + _mode.totalAmberDurationMs;
 
     _scheduleAt(_firstAmberAtMs, _activateTreeSequence);
   }
@@ -245,7 +365,8 @@ class PracticeTreeEngine extends ChangeNotifier {
       notifyListeners();
     }
 
-    _scheduleAt(_greenAtMs, () {
+    final greenAtMs = _firstAmberAtMs + _mode.totalAmberDurationMs;
+    _scheduleAt(greenAtMs, () {
       if (_phase != TreePhase.running && _phase != TreePhase.delayHolding) {
         return;
       }
@@ -273,39 +394,26 @@ class PracticeTreeEngine extends ChangeNotifier {
     }
 
     final releaseAtMs = _stopwatch.elapsedMilliseconds;
-    final activeDelayMs = delayBoxMs;
-    final vehicleLeaveAtMs = releaseAtMs + activeDelayMs;
+    final rawTriggerMs = releaseAtMs - _stimulusAtMs;
+    final dialedRtMs = (rawTriggerMs - _config.humanBaselineMs) + dialInMs;
+    final isRed = dialedRtMs < 0;
 
-    final officialRtMs = vehicleLeaveAtMs - _greenAtMs;
-    final stimulusRtMs = releaseAtMs - _stimulusAtMs;
-    final isRed = officialRtMs < 0;
-
-    final remainingDelayMs = vehicleLeaveAtMs - releaseAtMs;
-    if (remainingDelayMs > 15 && _phase == TreePhase.running) {
-      _phase = TreePhase.delayHolding;
-      notifyListeners();
-      _scheduleAt(vehicleLeaveAtMs, () {
-        _completeRun(
-          officialRtMs: officialRtMs,
-          stimulusRtMs: stimulusRtMs,
-          delayBoxMs: activeDelayMs,
-          isRed: isRed,
-        );
-      });
-    } else {
-      _completeRun(
-        officialRtMs: officialRtMs,
-        stimulusRtMs: stimulusRtMs,
-        delayBoxMs: activeDelayMs,
-        isRed: isRed,
-      );
-    }
+    _completeRun(
+      dialedRtMs: dialedRtMs,
+      rawTriggerRtMs: rawTriggerMs,
+      humanBaselineMs: _config.humanBaselineMs,
+      dialInMs: dialInMs,
+      redLightPenaltyMs: _config.redLightPenaltyMs,
+      isRed: isRed,
+    );
   }
 
   void _completeRun({
-    required int officialRtMs,
-    required int stimulusRtMs,
-    required int delayBoxMs,
+    required int dialedRtMs,
+    required int rawTriggerRtMs,
+    required int humanBaselineMs,
+    required int dialInMs,
+    required int redLightPenaltyMs,
     required bool isRed,
   }) {
     _cancelTimers();
@@ -333,9 +441,11 @@ class PracticeTreeEngine extends ChangeNotifier {
     final result = PracticeRunResult(
       id: 'run_${DateTime.now().millisecondsSinceEpoch}_$_runCounter',
       mode: _mode,
-      reactionTimeMs: officialRtMs,
-      driverStimulusRtMs: stimulusRtMs,
-      delayBoxMs: delayBoxMs,
+      reactionTimeMs: dialedRtMs,
+      rawTriggerRtMs: rawTriggerRtMs,
+      humanBaselineMs: humanBaselineMs,
+      dialInMs: dialInMs,
+      redLightPenaltyMs: redLightPenaltyMs,
       stageOrder: _stageOrder,
       recordedAt: DateTime.now(),
     );
@@ -375,8 +485,6 @@ class PracticeTreeEngine extends ChangeNotifier {
 
   // --- Rolling Last-10 Leaderboard Submission ---
 
-  /// Captures the current rolling Last 10 average for the active tree mode
-  /// as the submitted leaderboard score. Returns true if submitted.
   bool submitLastTenAverageToLeaderboard() {
     if (lastTenRuns.isEmpty) return false;
     _submittedLastTenByMode[_mode] = lastTenSummary;
@@ -409,6 +517,9 @@ class PracticeTreeEngine extends ChangeNotifier {
   void dispose() {
     _cancelTimers();
     _stopwatch.stop();
+    if (_ownsHttpClient) {
+      _http.close();
+    }
     super.dispose();
   }
 }
