@@ -51,7 +51,7 @@ class DevFirebaseOptions {
 
   static const FirebaseOptions android = FirebaseOptions(
     apiKey: 'AIzaSyBPbNASA82qdd4XDkPlCSjjn-IfEE9qmRg',
-    appId: '1:1045907764607:android:b56cd2aaddab31dede164a',
+    appId: '1:1045907764607:android:a79469522b842542de164a',
     messagingSenderId: '1045907764607',
     projectId: 'ndrl-notifications-dev',
     storageBucket: 'ndrl-notifications-dev.firebasestorage.app',

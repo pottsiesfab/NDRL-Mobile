@@ -1,4 +1,4 @@
-﻿import java.util.Base64
+import java.util.Base64
 import java.util.Properties
 import java.io.FileInputStream
 
@@ -20,6 +20,18 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+
+val dartDefines = if (project.hasProperty("dart-defines")) {
+    project.property("dart-defines").toString().split(",").associate { entry ->
+        val decoded = String(Base64.getDecoder().decode(entry), Charsets.UTF_8)
+        val parts = decoded.split("=", limit = 2)
+        parts[0] to (parts.getOrElse(1) { "" })
+    }
+} else {
+    emptyMap()
+}
+
+val appEnv = if (dartDefines["APP_ENV"] == "prod") "prod" else "dev"
 android {
     namespace = "com.nostalgiadragleague.ndrl"
     compileSdk = flutter.compileSdkVersion
@@ -33,6 +45,10 @@ android {
     defaultConfig {
         // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
         applicationId = "com.nostalgiadragleague.ndrl"
+        if (appEnv == "dev") {
+            applicationIdSuffix = ".dev"
+        }
+        manifestPlaceholders["appLabel"] = if (appEnv == "prod") "NDRL Mobile" else "NDRL DEV"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
@@ -70,18 +86,6 @@ kotlin {
 flutter {
     source = "../.."
 }
-
-val dartDefines = if (project.hasProperty("dart-defines")) {
-    project.property("dart-defines").toString().split(",").associate { entry ->
-        val decoded = String(Base64.getDecoder().decode(entry), Charsets.UTF_8)
-        val parts = decoded.split("=", limit = 2)
-        parts[0] to (parts.getOrElse(1) { "" })
-    }
-} else {
-    emptyMap()
-}
-
-val appEnv = if (dartDefines["APP_ENV"] == "prod") "prod" else "dev"
 
 val srcGoogleServices = file("firebase/$appEnv/google-services.json")
 val dstGoogleServices = file("google-services.json")
