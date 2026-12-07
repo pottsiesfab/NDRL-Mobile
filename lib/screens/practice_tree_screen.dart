@@ -2,9 +2,17 @@ import 'package:flutter/material.dart';
 
 import '../features/practice_tree/tree_engine.dart';
 import '../features/practice_tree/tree_models.dart';
+import '../services/auth_service.dart';
+import 'login_screen.dart';
+import 'practice_tree_leaderboard_screen.dart';
 
 class PracticeTreeScreen extends StatefulWidget {
-  const PracticeTreeScreen({super.key});
+  const PracticeTreeScreen({
+    super.key,
+    this.authService,
+  });
+
+  final AuthService? authService;
 
   @override
   State<PracticeTreeScreen> createState() => _PracticeTreeScreenState();
@@ -18,7 +26,9 @@ class _PracticeTreeScreenState extends State<PracticeTreeScreen> {
   static const Color _green = Color(0xFF16A34A);
   static const Color _amber = Color(0xFFF59E0B);
 
-  late final PracticeTreeEngine _engine = PracticeTreeEngine();
+  late final PracticeTreeEngine _engine = PracticeTreeEngine(
+    authService: widget.authService,
+  );
 
   @override
   void dispose() {
@@ -29,6 +39,85 @@ class _PracticeTreeScreenState extends State<PracticeTreeScreen> {
   String _formatAvg(double? ms) {
     if (ms == null) return '--';
     return PracticeRunResult.formatDragSeconds(ms.round());
+  }
+
+  Future<void> _openLeaderboard() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => PracticeTreeLeaderboardScreen(
+          authService: widget.authService,
+          initialMode: _engine.mode,
+          currentUserLastTenSummary: _engine.lastTenSummary,
+          canSubmitCurrentLastTen: _engine.canSubmitLastTenAverage,
+          currentDialInMs: _engine.dialInMs,
+          currentModeRuns: _engine.currentModeRuns,
+        ),
+      ),
+    );
+    if (!mounted) return;
+    await _engine.refreshLeaderboard();
+  }
+
+  Future<void> _handleLeaderboardSubmit() async {
+    if (!_engine.canSubmitLastTenAverage) return;
+
+    if (!_engine.hasSignedInMember) {
+      if (!mounted) return;
+      final goLogin = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          backgroundColor: _surface,
+          title: const Text(
+            'Member Sign-In Required',
+            style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800),
+          ),
+          content: const Text(
+            'Sign in with your NDRL member account to post your 10-pass worst-ball average under your verified member name.',
+            style: TextStyle(color: Colors.white70),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text('Cancel', style: TextStyle(color: Colors.white70)),
+            ),
+            ElevatedButton(
+              onPressed: () => Navigator.of(ctx).pop(true),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: _gold,
+                foregroundColor: Colors.black,
+              ),
+              child: const Text('Sign In'),
+            ),
+          ],
+        ),
+      );
+
+      if (goLogin == true && widget.authService != null && mounted) {
+        await Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => NdrlLoginScreen(authService: widget.authService!),
+          ),
+        );
+      }
+      return;
+    }
+
+    final saved = await _engine.submitLastTenToServer();
+    if (!mounted) return;
+
+    if (saved != null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Posted ${saved.formattedScoredAvg} (${saved.displayName}) to ${_engine.mode.name.toUpperCase()} Leaderboard.',
+          ),
+        ),
+      );
+    } else if (_engine.lastApiError != null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(_engine.lastApiError!)),
+      );
+    }
   }
 
   @override
@@ -43,6 +132,11 @@ class _PracticeTreeScreenState extends State<PracticeTreeScreen> {
           style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: 1.2),
         ),
         actions: [
+          IconButton(
+            tooltip: 'Leaderboard',
+            icon: const Icon(Icons.leaderboard),
+            onPressed: _openLeaderboard,
+          ),
           IconButton(
             tooltip: 'Reset tree',
             icon: const Icon(Icons.refresh),
@@ -412,24 +506,16 @@ class _PracticeTreeScreenState extends State<PracticeTreeScreen> {
           ),
           const SizedBox(height: 12),
           ElevatedButton.icon(
-            onPressed: canSubmit
-                ? () {
-                    final ok = _engine.submitLastTenAverageToLeaderboard();
-                    if (!mounted || !ok) return;
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text(
-                          'Submitted rolling Last $requiredPasses worst-ball average (${_formatAvg(_engine.submittedLeaderboardSummary?.averageScoredRtMs)}) to Leaderboard.',
-                        ),
-                      ),
-                    );
-                  }
+            onPressed: (canSubmit && !_engine.isSubmittingLeaderboard)
+                ? _handleLeaderboardSubmit
                 : null,
             icon: const Icon(Icons.leaderboard),
             label: Text(
-              canSubmit
-                  ? 'SUBMIT LAST $requiredPasses AVG TO LEADERBOARD'
-                  : 'RUN $remaining MORE ${remaining == 1 ? 'PASS' : 'PASSES'} ($count/$requiredPasses)',
+              _engine.isSubmittingLeaderboard
+                  ? 'SUBMITTING TO LEADERBOARD...'
+                  : canSubmit
+                      ? 'SUBMIT LAST $requiredPasses AVG TO LEADERBOARD'
+                      : 'RUN $remaining MORE ${remaining == 1 ? 'PASS' : 'PASSES'} ($count/$requiredPasses)',
               style: const TextStyle(fontWeight: FontWeight.w900),
             ),
             style: ElevatedButton.styleFrom(
@@ -438,6 +524,22 @@ class _PracticeTreeScreenState extends State<PracticeTreeScreen> {
               disabledBackgroundColor: Colors.white12,
               disabledForegroundColor: Colors.white38,
               padding: const EdgeInsets.symmetric(vertical: 12),
+            ),
+          ),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            onPressed: _openLeaderboard,
+            icon: const Icon(Icons.emoji_events, size: 18),
+            label: Text(
+              _engine.remoteLeaderboard.isEmpty
+                  ? 'VIEW LEADERBOARD'
+                  : 'VIEW LEADERBOARD (${_engine.remoteLeaderboard.length} RACERS)',
+              style: const TextStyle(fontWeight: FontWeight.w800),
+            ),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: _gold,
+              side: const BorderSide(color: Colors.white24),
+              padding: const EdgeInsets.symmetric(vertical: 10),
             ),
           ),
         ],

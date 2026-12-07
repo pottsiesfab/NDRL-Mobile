@@ -1,4 +1,4 @@
-﻿import 'dart:async';
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 
@@ -24,24 +24,25 @@ class PracticeTreeEngine extends ChangeNotifier {
     bool randomizeDropDelay = true,
     http.Client? httpClient,
     Random? random,
-  })  : _mode = initialMode,
+  })  : _authService = authService ?? apiService?.authService,
+        _mode = initialMode,
         _stageOrder = initialStageOrder,
         _handedness = initialHandedness,
-        _config = config,
+        this._config = config,
         _sportsmanDialInMs = initialDialInMs.clamp(-1000, 1000),
         _proDialInMs = initialDialInMs.clamp(-1000, 1000),
-        _randomizeDropDelay = randomizeDropDelay,
+        this._randomizeDropDelay = randomizeDropDelay,
         _random = random ?? Random(),
         _api = apiService ??
-            (authService != null
-                ? PracticeTreeApiService(
-                    authService: authService,
-                    httpClient: httpClient,
-                  )
-                : null),
-        _ownsApi = apiService == null && authService != null {
+            PracticeTreeApiService(
+              authService: authService,
+              httpClient: httpClient,
+            ),
+        _ownsApi = apiService == null {
+    _authService?.addListener(_onAuthChanged);
     unawaited(restorePersistedSettings());
     unawaited(syncConfigFromServer());
+    unawaited(refreshLeaderboard());
   }
 
   static const int fingerAdjustGraceMs = 250;
@@ -51,7 +52,8 @@ class PracticeTreeEngine extends ChangeNotifier {
   static String get _proDialKey => '${_envPrefix}pro_dial_ms';
   static String get _configCacheKey => '${_envPrefix}config_json';
 
-  final PracticeTreeApiService? _api;
+  final AuthService? _authService;
+  final PracticeTreeApiService _api;
   final bool _ownsApi;
   final Random _random;
   final Stopwatch _stopwatch = Stopwatch();
@@ -71,6 +73,7 @@ class PracticeTreeEngine extends ChangeNotifier {
   int _proDialInMs;
   bool _randomizeDropDelay;
   bool _configSyncedFromServer = false;
+  bool _isLoadingLeaderboard = false;
   bool _isSubmittingLeaderboard = false;
   bool _isSubmittingTournament = false;
   String? _lastApiError;
@@ -87,9 +90,14 @@ class PracticeTreeEngine extends ChangeNotifier {
 
   PracticeRunResult? _lastResult;
 
+  void _onAuthChanged() {
+    notifyListeners();
+  }
+
   // --- Public Getters ---
 
-  bool get hasBackendApi => _api != null;
+  bool get hasSignedInMember => _authService?.signedIn ?? false;
+  bool get hasBackendApi => hasSignedInMember;
   TreeMode get mode => _mode;
   StageOrderPreference get stageOrder => _stageOrder;
   TreeHandedness get handedness => _handedness;
@@ -99,6 +107,7 @@ class PracticeTreeEngine extends ChangeNotifier {
   PracticeRunResult? get lastResult => _lastResult;
   bool get randomizeDropDelay => _randomizeDropDelay;
   bool get configSyncedFromServer => _configSyncedFromServer;
+  bool get isLoadingLeaderboard => _isLoadingLeaderboard;
   bool get isSubmittingLeaderboard => _isSubmittingLeaderboard;
   bool get isSubmittingTournament => _isSubmittingTournament;
   String? get lastApiError => _lastApiError;
@@ -141,7 +150,8 @@ class PracticeTreeEngine extends ChangeNotifier {
   TreeStatsSummary? get submittedLeaderboardSummary =>
       _submittedLastTenByMode[_mode];
 
-  bool get canSubmitLastTenAverage => lastTenRuns.length >= _config.lastTenWindowSize;
+  bool get canSubmitLastTenAverage =>
+      lastTenRuns.length >= _config.lastTenWindowSize;
 
   /// Evaluates current mode runs for the active tournament (10-pass cap,
   /// worst-ball scoring, and 2-red-light auto-forfeit rule).
@@ -238,7 +248,7 @@ class PracticeTreeEngine extends ChangeNotifier {
   /// Pulls human_baseline_ms, red_light_penalty_ms, and last_ten_window_size
   /// from the ndrl_fantasy backend endpoint when available.
   Future<void> syncConfigFromServer({Uri? endpoint}) async {
-    if (_api != null && endpoint == null) {
+    if (endpoint == null) {
       try {
         final parsed = await _api.fetchConfig();
         _config = parsed;
@@ -286,24 +296,28 @@ class PracticeTreeEngine extends ChangeNotifier {
 
   // --- Leaderboard & Tournament API Actions ---
 
-  Future<void> refreshLeaderboard({int limit = 50}) async {
-    final api = _api;
-    if (api == null) return;
+  Future<void> refreshLeaderboard({TreeMode? modeOverride, int limit = 50}) async {
+    final targetMode = modeOverride ?? _mode;
+    _isLoadingLeaderboard = true;
+    _lastApiError = null;
+    notifyListeners();
+
     try {
-      _lastApiError = null;
-      _remoteLeaderboard = await api.fetchLeaderboard(mode: _mode, limit: limit);
-      notifyListeners();
+      _remoteLeaderboard =
+          await _api.fetchLeaderboard(mode: targetMode, limit: limit);
     } on PracticeTreeApiException catch (e) {
       _lastApiError = e.message;
+    } finally {
+      _isLoadingLeaderboard = false;
       notifyListeners();
     }
   }
 
   Future<LeaderboardEntry?> submitLastTenToServer() async {
     if (!canSubmitLastTenAverage) return null;
-    final api = _api;
-    if (api == null) {
-      _lastApiError = 'Sign in to submit scores to the NDRL Leaderboard.';
+    if (!hasSignedInMember) {
+      _lastApiError =
+          'Sign in with your NDRL member account to submit scores to the Leaderboard.';
       notifyListeners();
       return null;
     }
@@ -314,13 +328,13 @@ class PracticeTreeEngine extends ChangeNotifier {
 
     try {
       final chronological = lastTenRuns.reversed.toList(growable: false);
-      final entry = await api.submitLeaderboardAverage(
+      final entry = await _api.submitLeaderboardAverage(
         mode: _mode,
         runs: chronological,
         dialInMs: dialInMs,
       );
       _submittedLastTenByMode[_mode] = lastTenSummary;
-      _remoteLeaderboard = await api.fetchLeaderboard(mode: _mode);
+      _remoteLeaderboard = await _api.fetchLeaderboard(mode: _mode);
       return entry;
     } on PracticeTreeApiException catch (e) {
       _lastApiError = e.message;
@@ -332,11 +346,9 @@ class PracticeTreeEngine extends ChangeNotifier {
   }
 
   Future<void> refreshTournaments({TreeMode? modeFilter}) async {
-    final api = _api;
-    if (api == null) return;
     try {
       _lastApiError = null;
-      _tournaments = await api.fetchTournaments(mode: modeFilter);
+      _tournaments = await _api.fetchTournaments(mode: modeFilter);
       if (_activeTournament != null) {
         await selectTournament(_activeTournament!.tournamentId);
       } else {
@@ -349,11 +361,9 @@ class PracticeTreeEngine extends ChangeNotifier {
   }
 
   Future<void> selectTournament(int tournamentId) async {
-    final api = _api;
-    if (api == null) return;
     try {
       _lastApiError = null;
-      final detail = await api.fetchTournamentDetail(tournamentId: tournamentId);
+      final detail = await _api.fetchTournamentDetail(tournamentId: tournamentId);
       _activeTournament = detail.tournament;
       _activeTournamentStandings = detail.standings;
       notifyListeners();
@@ -365,15 +375,19 @@ class PracticeTreeEngine extends ChangeNotifier {
 
   Future<bool> registerForActiveTournament() async {
     final tournament = _activeTournament;
-    final api = _api;
-    if (tournament == null || api == null) return false;
+    if (tournament == null) return false;
+    if (!hasSignedInMember) {
+      _lastApiError = 'Sign in with your NDRL member account to register.';
+      notifyListeners();
+      return false;
+    }
 
     _isSubmittingTournament = true;
     _lastApiError = null;
     notifyListeners();
 
     try {
-      await api.registerForTournament(
+      await _api.registerForTournament(
         tournamentId: tournament.tournamentId,
         dialInMs: dialInMs,
       );
@@ -390,8 +404,12 @@ class PracticeTreeEngine extends ChangeNotifier {
 
   Future<TournamentEntry?> submitActiveTournamentRound() async {
     final tournament = _activeTournament;
-    final api = _api;
-    if (tournament == null || api == null) return null;
+    if (tournament == null) return null;
+    if (!hasSignedInMember) {
+      _lastApiError = 'Sign in with your NDRL member account to submit rounds.';
+      notifyListeners();
+      return null;
+    }
 
     final evaluated = evaluateActiveTournamentRound(displayName: 'Current Racer');
     if (evaluated == null || evaluated.passes.isEmpty) {
@@ -405,7 +423,7 @@ class PracticeTreeEngine extends ChangeNotifier {
     notifyListeners();
 
     try {
-      final saved = await api.submitTournamentRound(
+      final saved = await _api.submitTournamentRound(
         tournamentId: tournament.tournamentId,
         passes: evaluated.passes,
         dialInMs: dialInMs,
@@ -427,11 +445,11 @@ class PracticeTreeEngine extends ChangeNotifier {
   void setMode(TreeMode newMode) {
     if (_mode == newMode) return;
     resetTree();
+    _runs.clear();
+    _lastResult = null;
     _mode = newMode;
     notifyListeners();
-    if (_api != null) {
-      unawaited(refreshLeaderboard());
-    }
+    unawaited(refreshLeaderboard(modeOverride: newMode));
   }
 
   void setStageOrder(StageOrderPreference order) {
@@ -683,7 +701,7 @@ class PracticeTreeEngine extends ChangeNotifier {
   // --- Rolling Last-10 Leaderboard Submission ---
 
   bool submitLastTenAverageToLeaderboard() {
-    if (lastTenRuns.isEmpty) return false;
+    if (!canSubmitLastTenAverage) return false;
     _submittedLastTenByMode[_mode] = lastTenSummary;
     notifyListeners();
     return true;
@@ -712,10 +730,11 @@ class PracticeTreeEngine extends ChangeNotifier {
 
   @override
   void dispose() {
+    _authService?.removeListener(_onAuthChanged);
     _cancelTimers();
     _stopwatch.stop();
     if (_ownsApi) {
-      _api?.dispose();
+      _api.dispose();
     }
     super.dispose();
   }

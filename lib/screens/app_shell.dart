@@ -1,4 +1,4 @@
-import 'dart:async';
+﻿import 'dart:async';
 
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
@@ -262,7 +262,7 @@ class _NdrlAppShellState extends State<NdrlAppShell> {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => title == 'Practice Tree'
-            ? const PracticeTreeScreen()
+            ? PracticeTreeScreen(authService: widget.authService)
             : title == 'My Tech Cards'
             ? NdrlMyTechCardsScreen(authService: widget.authService)
             : title == 'Bounty Board'

@@ -20,12 +20,12 @@ class PracticeTreeApiException implements Exception {
 
 class PracticeTreeApiService {
   PracticeTreeApiService({
-    required this.authService,
+    this.authService,
     http.Client? httpClient,
   })  : _http = httpClient ?? http.Client(),
         _ownsClient = httpClient == null;
 
-  final AuthService authService;
+  final AuthService? authService;
   final http.Client _http;
   final bool _ownsClient;
 
@@ -86,6 +86,16 @@ class PracticeTreeApiService {
     }
   }
 
+  Future<AuthService> _requireAuth() async {
+    final auth = authService;
+    if (auth == null) {
+      throw const PracticeTreeApiException(
+        'Sign in with your NDRL member account to submit to the leaderboard.',
+      );
+    }
+    return auth;
+  }
+
   /// Fetches active Practice Tree & Tournament settings from ndrl_fantasy.
   Future<PracticeTreeConfig> fetchConfig() async {
     final json = await _publicGet('config');
@@ -115,16 +125,17 @@ class PracticeTreeApiService {
         .toList(growable: false);
   }
 
-  /// Submits the authenticated user's rolling passes to compute/store
+  /// Submits the authenticated member's rolling passes to compute/store
   /// worst-ball leaderboard average in ndrl_fantasy.
   Future<LeaderboardEntry> submitLeaderboardAverage({
     required TreeMode mode,
     required List<PracticeRunResult> runs,
     required int dialInMs,
   }) async {
+    final auth = await _requireAuth();
     if (runs.isEmpty) {
       throw const PracticeTreeApiException(
-        'Complete at least one pass before submitting to the leaderboard',
+        'Complete all 10 passes before submitting to the leaderboard',
       );
     }
 
@@ -140,7 +151,7 @@ class PracticeTreeApiService {
     }
 
     try {
-      final response = await authService.authorizedPost(
+      final response = await auth.authorizedPost(
         _uri('submit_leaderboard'),
         <String, dynamic>{
           'mode': _modeParam(mode),
@@ -220,13 +231,14 @@ class PracticeTreeApiService {
     );
   }
 
-  /// Registers or updates dial-in for the authenticated racer in a tournament.
+  /// Registers or updates dial-in for the authenticated member in a tournament.
   Future<int> registerForTournament({
     required int tournamentId,
     required int dialInMs,
   }) async {
+    final auth = await _requireAuth();
     try {
-      final response = await authService.authorizedPost(
+      final response = await auth.authorizedPost(
         _uri('register_tournament'),
         <String, dynamic>{
           'tournament_id': tournamentId,
@@ -256,6 +268,7 @@ class PracticeTreeApiService {
     required List<TournamentPassRecord> passes,
     required int dialInMs,
   }) async {
+    final auth = await _requireAuth();
     if (passes.isEmpty) {
       throw const PracticeTreeApiException(
         'No tournament passes recorded to submit',
@@ -263,7 +276,7 @@ class PracticeTreeApiService {
     }
 
     try {
-      final response = await authService.authorizedPost(
+      final response = await auth.authorizedPost(
         _uri('submit_tournament_round'),
         <String, dynamic>{
           'tournament_id': tournamentId,
