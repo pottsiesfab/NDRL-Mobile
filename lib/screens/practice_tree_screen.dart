@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 
 import '../features/practice_tree/tree_engine.dart';
 import '../features/practice_tree/tree_models.dart';
@@ -113,22 +113,47 @@ class _PracticeTreeScreenState extends State<PracticeTreeScreen> {
           const SizedBox(height: 14),
           Row(
             children: [
-              const Expanded(
+              Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      'DELAY BOX',
-                      style: TextStyle(
-                        color: _gold,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 1.0,
-                      ),
+                    Row(
+                      children: [
+                        const Text(
+                          'DIAL-IN (FROM .000)',
+                          style: TextStyle(
+                            color: _gold,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 1.0,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: _bg,
+                            borderRadius: BorderRadius.circular(4),
+                            border: Border.all(color: Colors.white12),
+                          ),
+                          child: Text(
+                            'Base ${_engine.formattedHumanBaseline}',
+                            style: const TextStyle(
+                              color: Colors.white70,
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
-                    Text(
+                    const SizedBox(height: 2),
+                    const Text(
                       '+ adds time (if too fast) · - removes time (if too slow)',
-                      style: const TextStyle(
+                      style: TextStyle(
                         color: Colors.white70,
                         fontSize: 12,
                       ),
@@ -199,13 +224,17 @@ class _PracticeTreeScreenState extends State<PracticeTreeScreen> {
 
     final statusText = switch (_engine.phase) {
       TreePhase.idle => 'HOLD TRANSBRAKE TO STAGE',
-      TreePhase.waitingOpponent => 'STAGED â€” OTHER CAR STAGING...',
-      TreePhase.adjustingFinger => 'ADJUST FINGER â€” RELEASE TO CANCEL',
-      TreePhase.armed => 'BOTH STAGED â€” TREE ARMING...',
-      TreePhase.running => 'RELEASE ON TRIGGER AMBER!',
-      TreePhase.delayHolding => 'DELAY BOX HOLDING...',
+      TreePhase.waitingOpponent => 'STAGED · WATCH THE TREE',
+      TreePhase.adjustingFinger => 'STAGED · WATCH THE TREE',
+      TreePhase.armed => 'STAGED · WATCH THE TREE',
+      TreePhase.running => 'RELEASE ON TRIGGER AMBER',
+      TreePhase.delayHolding => 'DELAY BOX HOLDING',
       TreePhase.finished => 'HOLD AGAIN FOR NEXT PASS',
     };
+
+    final subHintText = isHolding
+        ? 'Keep your eyes on the tree — release on your trigger light'
+        : 'Pre-stage stays lit. Hold transbrake button to stage & launch';
 
     final treeWidget = _DragTreeGraphic(
       isLeftHanded: isLeftHanded,
@@ -218,55 +247,47 @@ class _PracticeTreeScreenState extends State<PracticeTreeScreen> {
     );
 
     final launchWidget = Expanded(
-      child: GestureDetector(
-        onTapDown: (_) {
-          if (!isHolding) _engine.pressTransbrake();
-        },
-        onTapUp: (_) {
-          if (isHolding) _engine.releaseTransbrake();
-        },
-        onTapCancel: () {
-          if (isHolding) _engine.releaseTransbrake();
-        },
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
-          decoration: BoxDecoration(
-            color: isHolding ? _red : _surface,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(
-              color: isHolding ? _gold : Colors.white24,
-              width: isHolding ? 2.5 : 1.5,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+        decoration: BoxDecoration(
+          color: _surface,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: Colors.white12, width: 1.5),
+        ),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            _TransbrakeButton(
+              isPressed: isHolding,
+              onPressDown: () {
+                if (!isHolding) _engine.pressTransbrake();
+              },
+              onRelease: () {
+                if (isHolding) _engine.releaseTransbrake();
+              },
             ),
-          ),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(
-                isHolding ? Icons.flash_on : Icons.touch_app,
-                color: isHolding ? Colors.white : _gold,
-                size: 42,
+            const SizedBox(height: 14),
+            Text(
+              statusText,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 14,
+                fontWeight: FontWeight.w900,
+                letterSpacing: 0.4,
               ),
-              const SizedBox(height: 12),
-              Text(
-                statusText,
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 16,
-                  fontWeight: FontWeight.w900,
-                  letterSpacing: 0.4,
-                ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              subHintText,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                color: Colors.white60,
+                fontSize: 12,
+                height: 1.25,
               ),
-              const SizedBox(height: 8),
-              Text(
-                _engine.phase == TreePhase.adjustingFinger
-                    ? 'Let go now to reset without starting the tree'
-                    : 'Pre-stage stays lit. Hold transbrake to stage, then release on trigger light',
-                textAlign: TextAlign.center,
-                style: const TextStyle(color: Colors.white70, fontSize: 12.5),
-              ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
@@ -297,8 +318,8 @@ class _PracticeTreeScreenState extends State<PracticeTreeScreen> {
             children: [
               Text(
                 run.isRedLight
-                    ? 'LAST RUN Â· RED LIGHT FOUL'
-                    : 'LAST RUN Â· GREEN',
+                    ? 'LAST RUN · RED LIGHT FOUL'
+                    : 'LAST RUN · GREEN',
                 style: TextStyle(
                   color: rtColor,
                   fontWeight: FontWeight.w900,
@@ -308,7 +329,7 @@ class _PracticeTreeScreenState extends State<PracticeTreeScreen> {
               ),
               const Spacer(),
               Text(
-                'Delay: ${run.formattedDialIn}',
+                'Dial-in: ${run.formattedDialIn}',
                 style: const TextStyle(color: Colors.white70, fontSize: 12),
               ),
             ],
@@ -317,11 +338,23 @@ class _PracticeTreeScreenState extends State<PracticeTreeScreen> {
           Row(
             children: [
               Expanded(
-                child: _metricTile('OFFICIAL RT', run.formattedRt, rtColor),
+                child: _metricTile(
+                  'DIALED RT',
+                  run.formattedRt,
+                  rtColor,
+                  subtitle: run.isRedLight
+                      ? 'Worst-ball: +${run.formattedScoredRt}'
+                      : null,
+                ),
               ),
               const SizedBox(width: 12),
               Expanded(
-                child: _metricTile('TRIGGER RT', run.formattedTriggerRt, _gold),
+                child: _metricTile(
+                  'TRIGGER RT',
+                  run.formattedTriggerRt,
+                  _gold,
+                  subtitle: 'Base ${run.formattedBaseline}',
+                ),
               ),
             ],
           ),
@@ -335,7 +368,10 @@ class _PracticeTreeScreenState extends State<PracticeTreeScreen> {
     TreeStatsSummary? submittedLeaderboard,
   ) {
     final count = lastTen.totalRuns;
+    final requiredPasses = _engine.config.lastTenWindowSize;
+    final remaining = (requiredPasses - count).clamp(0, requiredPasses);
     final canSubmit = _engine.canSubmitLastTenAverage;
+    final penaltyLabel = '+${_engine.formattedRedLightPenalty} + deep red';
 
     return Container(
       padding: const EdgeInsets.all(14),
@@ -351,13 +387,13 @@ class _PracticeTreeScreenState extends State<PracticeTreeScreen> {
             children: [
               Expanded(
                 child: _summaryBox(
-                  title: count == 10
-                      ? 'ROLLING LAST 10 AVG'
-                      : 'LAST $count AVG',
-                  avgText: _formatAvg(lastTen.averageGreenRtMs),
+                  title: count >= requiredPasses
+                      ? 'ROLLING LAST $requiredPasses AVG'
+                      : 'LAST $count/$requiredPasses AVG',
+                  avgText: _formatAvg(lastTen.averageScoredRtMs),
                   subtitle: count == 0
-                      ? 'No passes yet'
-                      : '${lastTen.greenRuns}/$count green',
+                      ? 'Run $requiredPasses passes to unlock leaderboard'
+                      : '${lastTen.greenRuns}/$count green · Red = $penaltyLabel',
                   accent: Colors.white,
                 ),
               ),
@@ -365,10 +401,10 @@ class _PracticeTreeScreenState extends State<PracticeTreeScreen> {
               Expanded(
                 child: _summaryBox(
                   title: 'LEADERBOARD AVG',
-                  avgText: _formatAvg(submittedLeaderboard?.averageGreenRtMs),
+                  avgText: _formatAvg(submittedLeaderboard?.averageScoredRtMs),
                   subtitle: submittedLeaderboard == null
                       ? 'Not submitted yet'
-                      : 'From ${submittedLeaderboard.totalRuns} passes',
+                      : 'From ${submittedLeaderboard.totalRuns} passes (worst-ball)',
                   accent: _gold,
                 ),
               ),
@@ -383,7 +419,7 @@ class _PracticeTreeScreenState extends State<PracticeTreeScreen> {
                     ScaffoldMessenger.of(context).showSnackBar(
                       SnackBar(
                         content: Text(
-                          'Submitted rolling Last $count average (${_formatAvg(_engine.submittedLeaderboardSummary?.averageGreenRtMs)}) to Leaderboard.',
+                          'Submitted rolling Last $requiredPasses worst-ball average (${_formatAvg(_engine.submittedLeaderboardSummary?.averageScoredRtMs)}) to Leaderboard.',
                         ),
                       ),
                     );
@@ -392,8 +428,8 @@ class _PracticeTreeScreenState extends State<PracticeTreeScreen> {
             icon: const Icon(Icons.leaderboard),
             label: Text(
               canSubmit
-                  ? 'SUBMIT LAST $count AVG TO LEADERBOARD'
-                  : 'COMPLETE PASSES FOR LAST 10 AVG',
+                  ? 'SUBMIT LAST $requiredPasses AVG TO LEADERBOARD'
+                  : 'RUN $remaining MORE ${remaining == 1 ? 'PASS' : 'PASSES'} ($count/$requiredPasses)',
               style: const TextStyle(fontWeight: FontWeight.w900),
             ),
             style: ElevatedButton.styleFrom(
@@ -409,7 +445,12 @@ class _PracticeTreeScreenState extends State<PracticeTreeScreen> {
     );
   }
 
-  Widget _metricTile(String label, String value, Color valueColor) {
+  Widget _metricTile(
+    String label,
+    String value,
+    Color valueColor, {
+    String? subtitle,
+  }) {
     return Container(
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
@@ -436,6 +477,17 @@ class _PracticeTreeScreenState extends State<PracticeTreeScreen> {
               fontWeight: FontWeight.w900,
             ),
           ),
+          if (subtitle != null) ...[
+            const SizedBox(height: 2),
+            Text(
+              subtitle,
+              style: const TextStyle(
+                color: Colors.amberAccent,
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -529,7 +581,7 @@ class _PracticeTreeScreenState extends State<PracticeTreeScreen> {
           const SizedBox(height: 4),
           Text(
             isStageFirst
-                ? 'You light Stage first; the other car pulls in randomly 0.6sâ€“1.8s later.'
+                ? 'You light Stage first; the other car pulls in randomly 0.6s–1.8s later.'
                 : 'The other car stages first; the tree arms as soon as you stage.',
             style: const TextStyle(color: Colors.white60, fontSize: 12),
           ),
@@ -612,14 +664,16 @@ class _PracticeTreeScreenState extends State<PracticeTreeScreen> {
                       color: run.isRedLight ? _red : _green,
                     ),
                     title: Text(
-                      'RT ${run.formattedRt}  â€¢  Trigger ${run.formattedTriggerRt}',
+                      run.isRedLight
+                          ? 'RT ${run.formattedRt}  •  Scored +${run.formattedScoredRt}'
+                          : 'RT ${run.formattedRt}  •  Trigger ${run.formattedTriggerRt}',
                       style: const TextStyle(
                         color: Colors.white,
                         fontWeight: FontWeight.w800,
                       ),
                     ),
                     subtitle: Text(
-                      'Delay ${run.formattedDialIn}',
+                      'Dial-in ${run.formattedDialIn}  •  Trigger ${run.formattedTriggerRt}',
                       style: const TextStyle(color: Colors.white60),
                     ),
                   ),
@@ -627,6 +681,196 @@ class _PracticeTreeScreenState extends State<PracticeTreeScreen> {
               ),
       ],
     );
+  }
+}
+
+/// Realistic CNC-billet & red mushroom-cap drag racing transbrake switch.
+/// Stays rock-solid (zero flickering or blinking) while held down during the tree sequence.
+class _TransbrakeButton extends StatelessWidget {
+  const _TransbrakeButton({
+    required this.isPressed,
+    required this.onPressDown,
+    required this.onRelease,
+  });
+
+  final bool isPressed;
+  final VoidCallback onPressDown;
+  final VoidCallback onRelease;
+
+  @override
+  Widget build(BuildContext context) {
+    return Listener(
+      behavior: HitTestBehavior.opaque,
+      onPointerDown: (_) => onPressDown(),
+      onPointerUp: (_) => onRelease(),
+      onPointerCancel: (_) => onRelease(),
+      child: SizedBox(
+        width: 146,
+        height: 146,
+        child: CustomPaint(
+          painter: _TransbrakeSwitchPainter(isPressed: isPressed),
+          child: Center(
+            child: Transform.translate(
+              offset: Offset(0, isPressed ? 2.5 : 0),
+              child: const Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    'TRANS',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: 1.6,
+                      shadows: [
+                        Shadow(
+                          color: Colors.black87,
+                          offset: Offset(0, 1),
+                          blurRadius: 2,
+                        ),
+                      ],
+                    ),
+                  ),
+                  Text(
+                    'BRAKE',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: 1.6,
+                      shadows: [
+                        Shadow(
+                          color: Colors.black87,
+                          offset: Offset(0, 1),
+                          blurRadius: 2,
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _TransbrakeSwitchPainter extends CustomPainter {
+  const _TransbrakeSwitchPainter({required this.isPressed});
+
+  final bool isPressed;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+    final outerRadius = size.width * 0.48;
+
+    // 1. Subtle drop shadow under the billet mounting collar
+    canvas.drawCircle(
+      center.translate(0, 4),
+      outerRadius,
+      Paint()
+        ..color = Colors.black.withValues(alpha: 0.65)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6),
+    );
+
+    // 2. Brushed aluminum / CNC billet outer bezel ring
+    final bezelPaint = Paint()
+      ..shader = const LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [
+          Color(0xFFE5E7EB),
+          Color(0xFF9CA3AF),
+          Color(0xFF4B5563),
+          Color(0xFFD1D5DB),
+        ],
+        stops: [0.0, 0.35, 0.72, 1.0],
+      ).createShader(Rect.fromCircle(center: center, radius: outerRadius));
+    canvas.drawCircle(center, outerRadius, bezelPaint);
+
+    // Outer metallic rim stroke
+    canvas.drawCircle(
+      center,
+      outerRadius,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.5
+        ..color = const Color(0xFF1F2937),
+    );
+
+    // 3. Recessed black anodized switch housing collar
+    final collarRadius = outerRadius * 0.83;
+    canvas.drawCircle(
+      center,
+      collarRadius,
+      Paint()..color = const Color(0xFF121316),
+    );
+
+    // Subtle machined inner bevel highlight
+    canvas.drawCircle(
+      center,
+      collarRadius,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.2
+        ..color = Colors.white.withValues(alpha: 0.16),
+    );
+
+    // 4. Red anodized mushroom-cap plunger (depresses slightly without changing state/flickering)
+    final capRadius = outerRadius * (isPressed ? 0.69 : 0.72);
+    final capCenter = center.translate(0, isPressed ? 2.5 : -1.0);
+
+    // Plunger rim shadow inside collar
+    canvas.drawCircle(
+      center.translate(0, 2.5),
+      outerRadius * 0.72,
+      Paint()..color = Colors.black.withValues(alpha: 0.85),
+    );
+
+    // Glossy red mushroom cap gradient
+    final capPaint = Paint()
+      ..shader = RadialGradient(
+        center: isPressed ? const Alignment(-0.15, -0.15) : const Alignment(-0.28, -0.32),
+        radius: 0.95,
+        colors: isPressed
+            ? const [
+                Color(0xFFDC2626),
+                Color(0xFF991B1B),
+                Color(0xFF5C0F0F),
+              ]
+            : const [
+                Color(0xFFF87171),
+                Color(0xFFDC2626),
+                Color(0xFF7F1D1D),
+              ],
+        stops: const [0.0, 0.55, 1.0],
+      ).createShader(Rect.fromCircle(center: capCenter, radius: capRadius));
+    canvas.drawCircle(capCenter, capRadius, capPaint);
+
+    // Specular highlight arc across top of red cap
+    final highlightRect = Rect.fromCircle(
+      center: capCenter.translate(0, -capRadius * 0.06),
+      radius: capRadius * 0.84,
+    );
+    canvas.drawArc(
+      highlightRect,
+      3.55,
+      2.3,
+      false,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = isPressed ? 1.5 : 2.4
+        ..strokeCap = StrokeCap.round
+        ..color = Colors.white.withValues(alpha: isPressed ? 0.18 : 0.36),
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _TransbrakeSwitchPainter oldDelegate) {
+    return oldDelegate.isPressed != isPressed;
   }
 }
 

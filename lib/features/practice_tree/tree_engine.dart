@@ -1,4 +1,4 @@
-import 'dart:async';
+﻿import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 
@@ -7,10 +7,15 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../config/app_config.dart';
+import '../../services/auth_service.dart';
+import 'practice_tree_api_service.dart';
+import 'tournament_models.dart';
 import 'tree_models.dart';
 
 class PracticeTreeEngine extends ChangeNotifier {
   PracticeTreeEngine({
+    AuthService? authService,
+    PracticeTreeApiService? apiService,
     TreeMode initialMode = TreeMode.sportsman,
     StageOrderPreference initialStageOrder = StageOrderPreference.stageFirst,
     TreeHandedness initialHandedness = TreeHandedness.rightHanded,
@@ -19,30 +24,35 @@ class PracticeTreeEngine extends ChangeNotifier {
     bool randomizeDropDelay = true,
     http.Client? httpClient,
     Random? random,
-  }) : _mode = initialMode,
-       _stageOrder = initialStageOrder,
-       _handedness = initialHandedness,
-       _config = config,
-       _sportsmanDialInMs = initialDialInMs.clamp(-1000, 1000),
-       _proDialInMs = initialDialInMs.clamp(-1000, 1000),
-       _randomizeDropDelay = randomizeDropDelay,
-       _http = httpClient ?? http.Client(),
-       _ownsHttpClient = httpClient == null,
-       _random = random ?? Random() {
+  })  : _mode = initialMode,
+        _stageOrder = initialStageOrder,
+        _handedness = initialHandedness,
+        _config = config,
+        _sportsmanDialInMs = initialDialInMs.clamp(-1000, 1000),
+        _proDialInMs = initialDialInMs.clamp(-1000, 1000),
+        _randomizeDropDelay = randomizeDropDelay,
+        _random = random ?? Random(),
+        _api = apiService ??
+            (authService != null
+                ? PracticeTreeApiService(
+                    authService: authService,
+                    httpClient: httpClient,
+                  )
+                : null),
+        _ownsApi = apiService == null && authService != null {
     unawaited(restorePersistedSettings());
     unawaited(syncConfigFromServer());
   }
 
   static const int fingerAdjustGraceMs = 250;
 
-  static String get _envPrefix =>
-      'ndrl_${AppConfig.environment}_practice_tree_';
+  static String get _envPrefix => 'ndrl_${AppConfig.environment}_practice_tree_';
   static String get _sportsmanDialKey => '${_envPrefix}sportsman_dial_ms';
   static String get _proDialKey => '${_envPrefix}pro_dial_ms';
   static String get _configCacheKey => '${_envPrefix}config_json';
 
-  final http.Client _http;
-  final bool _ownsHttpClient;
+  final PracticeTreeApiService? _api;
+  final bool _ownsApi;
   final Random _random;
   final Stopwatch _stopwatch = Stopwatch();
   final List<Timer> _scheduledTimers = <Timer>[];
@@ -61,6 +71,15 @@ class PracticeTreeEngine extends ChangeNotifier {
   int _proDialInMs;
   bool _randomizeDropDelay;
   bool _configSyncedFromServer = false;
+  bool _isSubmittingLeaderboard = false;
+  bool _isSubmittingTournament = false;
+  String? _lastApiError;
+
+  List<LeaderboardEntry> _remoteLeaderboard = const <LeaderboardEntry>[];
+  List<PracticeTreeTournament> _tournaments = const <PracticeTreeTournament>[];
+  PracticeTreeTournament? _activeTournament;
+  List<TournamentEntry> _activeTournamentStandings = const <TournamentEntry>[];
+  TournamentEntry? _lastSubmittedTournamentEntry;
 
   int _firstAmberAtMs = 0;
   int _stimulusAtMs = 0;
@@ -70,6 +89,7 @@ class PracticeTreeEngine extends ChangeNotifier {
 
   // --- Public Getters ---
 
+  bool get hasBackendApi => _api != null;
   TreeMode get mode => _mode;
   StageOrderPreference get stageOrder => _stageOrder;
   TreeHandedness get handedness => _handedness;
@@ -79,6 +99,19 @@ class PracticeTreeEngine extends ChangeNotifier {
   PracticeRunResult? get lastResult => _lastResult;
   bool get randomizeDropDelay => _randomizeDropDelay;
   bool get configSyncedFromServer => _configSyncedFromServer;
+  bool get isSubmittingLeaderboard => _isSubmittingLeaderboard;
+  bool get isSubmittingTournament => _isSubmittingTournament;
+  String? get lastApiError => _lastApiError;
+
+  List<LeaderboardEntry> get remoteLeaderboard =>
+      List.unmodifiable(_remoteLeaderboard);
+  List<PracticeTreeTournament> get tournaments =>
+      List.unmodifiable(_tournaments);
+  PracticeTreeTournament? get activeTournament => _activeTournament;
+  List<TournamentEntry> get activeTournamentStandings =>
+      List.unmodifiable(_activeTournamentStandings);
+  TournamentEntry? get lastSubmittedTournamentEntry =>
+      _lastSubmittedTournamentEntry;
 
   int get humanBaselineMs => _config.humanBaselineMs;
   String get formattedHumanBaseline => _config.formattedHumanBaseline;
@@ -102,12 +135,44 @@ class PracticeTreeEngine extends ChangeNotifier {
   TreeStatsSummary get practiceSummary =>
       TreeStatsSummary.fromRuns(currentModeRuns);
 
-  TreeStatsSummary get lastTenSummary => TreeStatsSummary.fromRuns(lastTenRuns);
+  TreeStatsSummary get lastTenSummary =>
+      TreeStatsSummary.fromRuns(lastTenRuns);
 
   TreeStatsSummary? get submittedLeaderboardSummary =>
       _submittedLastTenByMode[_mode];
 
-  bool get canSubmitLastTenAverage => lastTenRuns.isNotEmpty;
+  bool get canSubmitLastTenAverage => lastTenRuns.length >= _config.lastTenWindowSize;
+
+  /// Evaluates current mode runs for the active tournament (10-pass cap,
+  /// worst-ball scoring, and 2-red-light auto-forfeit rule).
+  TournamentEntry? evaluateActiveTournamentRound({
+    int accountId = 0,
+    int? memberId,
+    String displayName = 'Current Racer',
+  }) {
+    final tournament = _activeTournament;
+    if (tournament == null) return null;
+
+    final modeRuns = _runs
+        .where((r) => r.mode == tournament.mode)
+        .toList()
+        .reversed
+        .take(tournament.passCount)
+        .toList(growable: false);
+
+    return TournamentEntry.evaluateRound(
+      entryId: _lastSubmittedTournamentEntry?.entryId ?? 0,
+      tournamentId: tournament.tournamentId,
+      accountId: accountId,
+      memberId: memberId,
+      displayName: displayName,
+      dialInMs: dialInMs,
+      runs: modeRuns,
+      passCount: tournament.passCount,
+      maxRedLights: tournament.maxRedLights,
+      penaltyBaseMs: tournament.penaltyBaseMs,
+    );
+  }
 
   // --- Persistence & Server Config Sync ---
 
@@ -146,7 +211,7 @@ class PracticeTreeEngine extends ChangeNotifier {
       if (changed) {
         notifyListeners();
       }
-    } catch (_) {
+    } on Exception {
       // Keep in-memory defaults if storage is unavailable.
     }
   }
@@ -156,7 +221,7 @@ class PracticeTreeEngine extends ChangeNotifier {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setInt(_sportsmanDialKey, _sportsmanDialInMs);
       await prefs.setInt(_proDialKey, _proDialInMs);
-    } catch (_) {
+    } on Exception {
       // Ignore storage errors on restricted devices.
     }
   }
@@ -165,7 +230,7 @@ class PracticeTreeEngine extends ChangeNotifier {
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(_configCacheKey, jsonEncode(cfg.toJson()));
-    } catch (_) {
+    } on Exception {
       // Ignore cache write failures.
     }
   }
@@ -173,18 +238,28 @@ class PracticeTreeEngine extends ChangeNotifier {
   /// Pulls human_baseline_ms, red_light_penalty_ms, and last_ten_window_size
   /// from the ndrl_fantasy backend endpoint when available.
   Future<void> syncConfigFromServer({Uri? endpoint}) async {
-    final uri =
-        endpoint ??
-        Uri.parse(
-          '${AppConfig.baseUrl}/mobile/api/practice_tree_api.php',
-        ).replace(queryParameters: const <String, String>{'action': 'config'});
+    if (_api != null && endpoint == null) {
+      try {
+        final parsed = await _api.fetchConfig();
+        _config = parsed;
+        _configSyncedFromServer = true;
+        await _cacheConfig(parsed);
+        notifyListeners();
+        return;
+      } on PracticeTreeApiException {
+        // Fallback to direct URI or cached config.
+      }
+    }
+
+    final uri = endpoint ??
+        AppConfig.apiUri(
+          '/mobile/api/practice_tree_api.php',
+          queryParameters: const <String, String>{'action': 'config'},
+        );
 
     try {
-      final response = await _http
-          .get(
-            uri,
-            headers: const <String, String>{'Accept': 'application/json'},
-          )
+      final response = await http
+          .get(uri, headers: const <String, String>{'Accept': 'application/json'})
           .timeout(const Duration(seconds: 8));
       if (response.statusCode < 200 || response.statusCode >= 300) return;
 
@@ -197,7 +272,7 @@ class PracticeTreeEngine extends ChangeNotifier {
       _configSyncedFromServer = true;
       await _cacheConfig(parsed);
       notifyListeners();
-    } catch (_) {
+    } on Exception {
       // Offline or pre-deployment fallback: local/cached config stays active.
     }
   }
@@ -209,6 +284,144 @@ class PracticeTreeEngine extends ChangeNotifier {
     notifyListeners();
   }
 
+  // --- Leaderboard & Tournament API Actions ---
+
+  Future<void> refreshLeaderboard({int limit = 50}) async {
+    final api = _api;
+    if (api == null) return;
+    try {
+      _lastApiError = null;
+      _remoteLeaderboard = await api.fetchLeaderboard(mode: _mode, limit: limit);
+      notifyListeners();
+    } on PracticeTreeApiException catch (e) {
+      _lastApiError = e.message;
+      notifyListeners();
+    }
+  }
+
+  Future<LeaderboardEntry?> submitLastTenToServer() async {
+    if (!canSubmitLastTenAverage) return null;
+    final api = _api;
+    if (api == null) {
+      _lastApiError = 'Sign in to submit scores to the NDRL Leaderboard.';
+      notifyListeners();
+      return null;
+    }
+
+    _isSubmittingLeaderboard = true;
+    _lastApiError = null;
+    notifyListeners();
+
+    try {
+      final chronological = lastTenRuns.reversed.toList(growable: false);
+      final entry = await api.submitLeaderboardAverage(
+        mode: _mode,
+        runs: chronological,
+        dialInMs: dialInMs,
+      );
+      _submittedLastTenByMode[_mode] = lastTenSummary;
+      _remoteLeaderboard = await api.fetchLeaderboard(mode: _mode);
+      return entry;
+    } on PracticeTreeApiException catch (e) {
+      _lastApiError = e.message;
+      return null;
+    } finally {
+      _isSubmittingLeaderboard = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> refreshTournaments({TreeMode? modeFilter}) async {
+    final api = _api;
+    if (api == null) return;
+    try {
+      _lastApiError = null;
+      _tournaments = await api.fetchTournaments(mode: modeFilter);
+      if (_activeTournament != null) {
+        await selectTournament(_activeTournament!.tournamentId);
+      } else {
+        notifyListeners();
+      }
+    } on PracticeTreeApiException catch (e) {
+      _lastApiError = e.message;
+      notifyListeners();
+    }
+  }
+
+  Future<void> selectTournament(int tournamentId) async {
+    final api = _api;
+    if (api == null) return;
+    try {
+      _lastApiError = null;
+      final detail = await api.fetchTournamentDetail(tournamentId: tournamentId);
+      _activeTournament = detail.tournament;
+      _activeTournamentStandings = detail.standings;
+      notifyListeners();
+    } on PracticeTreeApiException catch (e) {
+      _lastApiError = e.message;
+      notifyListeners();
+    }
+  }
+
+  Future<bool> registerForActiveTournament() async {
+    final tournament = _activeTournament;
+    final api = _api;
+    if (tournament == null || api == null) return false;
+
+    _isSubmittingTournament = true;
+    _lastApiError = null;
+    notifyListeners();
+
+    try {
+      await api.registerForTournament(
+        tournamentId: tournament.tournamentId,
+        dialInMs: dialInMs,
+      );
+      await selectTournament(tournament.tournamentId);
+      return true;
+    } on PracticeTreeApiException catch (e) {
+      _lastApiError = e.message;
+      return false;
+    } finally {
+      _isSubmittingTournament = false;
+      notifyListeners();
+    }
+  }
+
+  Future<TournamentEntry?> submitActiveTournamentRound() async {
+    final tournament = _activeTournament;
+    final api = _api;
+    if (tournament == null || api == null) return null;
+
+    final evaluated = evaluateActiveTournamentRound(displayName: 'Current Racer');
+    if (evaluated == null || evaluated.passes.isEmpty) {
+      _lastApiError = 'Complete passes before submitting your tournament round.';
+      notifyListeners();
+      return null;
+    }
+
+    _isSubmittingTournament = true;
+    _lastApiError = null;
+    notifyListeners();
+
+    try {
+      final saved = await api.submitTournamentRound(
+        tournamentId: tournament.tournamentId,
+        passes: evaluated.passes,
+        dialInMs: dialInMs,
+      );
+      _lastSubmittedTournamentEntry = saved;
+      await selectTournament(tournament.tournamentId);
+      return saved;
+    } on PracticeTreeApiException catch (e) {
+      _lastApiError = e.message;
+      return null;
+    } finally {
+      _isSubmittingTournament = false;
+      notifyListeners();
+    }
+  }
+
   // --- Configuration ---
 
   void setMode(TreeMode newMode) {
@@ -216,6 +429,9 @@ class PracticeTreeEngine extends ChangeNotifier {
     resetTree();
     _mode = newMode;
     notifyListeners();
+    if (_api != null) {
+      unawaited(refreshLeaderboard());
+    }
   }
 
   void setStageOrder(StageOrderPreference order) {
@@ -265,16 +481,10 @@ class PracticeTreeEngine extends ChangeNotifier {
     if (_stageOrder == StageOrderPreference.stageFirst) {
       _phase = TreePhase.waitingOpponent;
       _bulbs = const TreeBulbState(
-        playerLane: LaneBulbState(
-          preStage: true,
-          stageTop: true,
-          stageDeep: true,
-        ),
-        opponentLane: LaneBulbState(
-          preStage: true,
-          stageTop: false,
-          stageDeep: false,
-        ),
+        playerLane:
+            LaneBulbState(preStage: true, stageTop: true, stageDeep: true),
+        opponentLane:
+            LaneBulbState(preStage: true, stageTop: false, stageDeep: false),
       );
       notifyListeners();
 
@@ -282,16 +492,10 @@ class PracticeTreeEngine extends ChangeNotifier {
       _scheduleAt(opponentStageDelayMs, _onOpponentStagesAfterPlayer);
     } else {
       _bulbs = const TreeBulbState(
-        playerLane: LaneBulbState(
-          preStage: true,
-          stageTop: true,
-          stageDeep: true,
-        ),
-        opponentLane: LaneBulbState(
-          preStage: true,
-          stageTop: true,
-          stageDeep: true,
-        ),
+        playerLane:
+            LaneBulbState(preStage: true, stageTop: true, stageDeep: true),
+        opponentLane:
+            LaneBulbState(preStage: true, stageTop: true, stageDeep: true),
       );
       _beginFingerGraceWindow();
     }
@@ -325,9 +529,8 @@ class PracticeTreeEngine extends ChangeNotifier {
     notifyListeners();
 
     final nowMs = _stopwatch.elapsedMilliseconds;
-    final dropDelayMs = _randomizeDropDelay
-        ? (650 + _random.nextInt(701))
-        : 800;
+    final dropDelayMs =
+        _randomizeDropDelay ? (650 + _random.nextInt(701)) : 800;
 
     _firstAmberAtMs = nowMs + dropDelayMs;
     _stimulusAtMs = _firstAmberAtMs + _mode.stimulusOffsetMs;
@@ -469,16 +672,10 @@ class PracticeTreeEngine extends ChangeNotifier {
       ..reset();
     _phase = TreePhase.idle;
     _bulbs = const TreeBulbState(
-      playerLane: LaneBulbState(
-        preStage: true,
-        stageTop: false,
-        stageDeep: false,
-      ),
-      opponentLane: LaneBulbState(
-        preStage: true,
-        stageTop: false,
-        stageDeep: false,
-      ),
+      playerLane:
+          LaneBulbState(preStage: true, stageTop: false, stageDeep: false),
+      opponentLane:
+          LaneBulbState(preStage: true, stageTop: false, stageDeep: false),
     );
     notifyListeners();
   }
@@ -517,8 +714,8 @@ class PracticeTreeEngine extends ChangeNotifier {
   void dispose() {
     _cancelTimers();
     _stopwatch.stop();
-    if (_ownsHttpClient) {
-      _http.close();
+    if (_ownsApi) {
+      _api?.dispose();
     }
     super.dispose();
   }
