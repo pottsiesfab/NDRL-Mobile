@@ -86,11 +86,28 @@ class PracticeTreeApiService {
     }
   }
 
+  /// Sends Bearer token if the member is signed in (for personalized status &
+  /// blind-matchup unmasking), gracefully falling back to public GET for guests.
+  Future<Map<String, dynamic>> _optionalAuthGet(
+    String action, {
+    Map<String, String>? queryParameters,
+  }) async {
+    final auth = authService;
+    if (auth != null && auth.signedIn) {
+      try {
+        return await auth.authorizedGet(_uri(action, queryParameters));
+      } on AuthException {
+        // Fallback to public GET if session token is temporarily unavailable.
+      }
+    }
+    return _publicGet(action, queryParameters: queryParameters);
+  }
+
   Future<AuthService> _requireAuth() async {
     final auth = authService;
-    if (auth == null) {
+    if (auth == null || !auth.signedIn) {
       throw const PracticeTreeApiException(
-        'Sign in with your NDRL member account to submit to the leaderboard.',
+        'Sign in with your NDRL member account to continue.',
       );
     }
     return auth;
@@ -171,7 +188,7 @@ class PracticeTreeApiService {
     }
   }
 
-  /// Lists available/active/completed 10-pass Practice Tree tournaments.
+  /// Lists available/active/completed Practice Tree tournaments.
   Future<List<PracticeTreeTournament>> fetchTournaments({
     TreeMode? mode,
   }) async {
@@ -179,7 +196,7 @@ class PracticeTreeApiService {
     if (mode != null) {
       params['mode'] = _modeParam(mode);
     }
-    final json = await _publicGet(
+    final json = await _optionalAuthGet(
       'tournaments',
       queryParameters: params.isEmpty ? null : params,
     );
@@ -196,11 +213,12 @@ class PracticeTreeApiService {
         .toList(growable: false);
   }
 
-  /// Fetches tournament details and ranked standings (including forfeit tie-breakers).
+  /// Fetches tournament details, qualifying standings (with passes),
+  /// elimination rounds/ladder (with blind-matchup masking), and personal state.
   Future<TournamentDetailData> fetchTournamentDetail({
     required int tournamentId,
   }) async {
-    final json = await _publicGet(
+    final json = await _optionalAuthGet(
       'tournament_detail',
       queryParameters: <String, String>{'tournament_id': '$tournamentId'},
     );
@@ -211,27 +229,75 @@ class PracticeTreeApiService {
     final tournament = PracticeTreeTournament.fromJson(
       Map<String, dynamic>.from(rawTournament),
     );
+    final penalty = tournament.penaltyBaseMs;
 
     final standings = <TournamentEntry>[];
-    final rawStandings = json['standings'];
+    final rawStandings = json['qualifying_standings'] ?? json['standings'];
     if (rawStandings is List) {
       for (final item in rawStandings) {
         if (item is Map) {
           standings.add(
-            TournamentEntry.fromJson(Map<String, dynamic>.from(item)),
+            TournamentEntry.fromJson(
+              Map<String, dynamic>.from(item),
+              penaltyBaseMs: penalty,
+            ),
           );
         }
       }
     }
     standings.sort(TournamentEntry.compareStandings);
 
+    final rounds = <TournamentRound>[];
+    final rawRounds = json['rounds'];
+    if (rawRounds is List) {
+      for (final item in rawRounds) {
+        if (item is Map) {
+          rounds.add(
+            TournamentRound.fromJson(
+              Map<String, dynamic>.from(item),
+              penaltyBaseMs: penalty,
+            ),
+          );
+        }
+      }
+    }
+
+    final rawMyEntry = json['my_entry'];
+    final myEntry = rawMyEntry is Map
+        ? TournamentEntry.fromJson(
+            Map<String, dynamic>.from(rawMyEntry),
+            penaltyBaseMs: penalty,
+          )
+        : null;
+
+    final rawMyMatch = json['my_active_match'];
+    final myActiveMatch = rawMyMatch is Map
+        ? TournamentMatch.fromJson(
+            Map<String, dynamic>.from(rawMyMatch),
+            penaltyBaseMs: penalty,
+          )
+        : null;
+
+    final rawMySession = json['my_active_session'];
+    final myActiveSession = rawMySession is Map
+        ? TournamentSession.fromJson(
+            Map<String, dynamic>.from(rawMySession),
+            penaltyBaseMs: penalty,
+          )
+        : null;
+
     return TournamentDetailData(
       tournament: tournament,
-      standings: standings,
+      standings: List.unmodifiable(standings),
+      rounds: List.unmodifiable(rounds),
+      myEntry: myEntry,
+      myActiveMatch: myActiveMatch,
+      myActiveSession: myActiveSession,
+      serverUtc: parseTournamentUtc(json['server_utc']?.toString()),
     );
   }
 
-  /// Registers or updates dial-in for the authenticated member in a tournament.
+  /// Registers or updates dial-in for the authenticated member before qualifying starts.
   Future<int> registerForTournament({
     required int tournamentId,
     required int dialInMs,
@@ -261,8 +327,105 @@ class PracticeTreeApiService {
     }
   }
 
-  /// Submits a tournament round (up to 10 passes or early auto-forfeit after
-  /// exceeding max red lights) to ndrl_fantasy.
+  /// Starts or resumes a server-tracked qualifying or elimination match session.
+  Future<TournamentSessionStartResponse> startTournamentSession({
+    required int tournamentId,
+    required String contextType, // 'qualifying' | 'match'
+    int? matchId,
+    required int dialInMs,
+  }) async {
+    final auth = await _requireAuth();
+    try {
+      final response = await auth.authorizedPost(
+        _uri('start_tournament_session'),
+        <String, dynamic>{
+          'tournament_id': tournamentId,
+          'context_type': contextType,
+          'match_id': ?matchId,
+          'dial_in_ms': dialInMs,
+        },
+      );
+      final rawTournament = response['tournament'];
+      final rawSession = response['session'];
+      if (rawTournament is! Map || rawSession is! Map) {
+        throw const PracticeTreeApiException(
+          'Server did not return tournament session details',
+        );
+      }
+      final tournament = PracticeTreeTournament.fromJson(
+        Map<String, dynamic>.from(rawTournament),
+      );
+      final session = TournamentSession.fromJson(
+        Map<String, dynamic>.from(rawSession),
+        penaltyBaseMs: tournament.penaltyBaseMs,
+      );
+      return TournamentSessionStartResponse(
+        resumed: response['resumed'] == true,
+        tournament: tournament,
+        session: session,
+        deadlineAt: response['deadline_at']?.toString(),
+        roundName: response['round_name']?.toString(),
+        serverUtc: parseTournamentUtc(response['server_utc']?.toString()),
+      );
+    } on AuthException catch (e) {
+      throw PracticeTreeApiException(e.message);
+    }
+  }
+
+  /// Persists a single tournament pass immediately on the server with UUID idempotency.
+  Future<TournamentPassSubmitResponse> recordTournamentPass({
+    required int sessionId,
+    required int passNumber,
+    required String clientPassUuid,
+    required int reactionTimeMs,
+    required int rawTriggerRtMs,
+    required int dialInMs,
+    int penaltyBaseMs = 50,
+  }) async {
+    final auth = await _requireAuth();
+    try {
+      final response = await auth.authorizedPost(
+        _uri('record_tournament_pass'),
+        <String, dynamic>{
+          'session_id': sessionId,
+          'pass_number': passNumber,
+          'client_pass_uuid': clientPassUuid,
+          'reaction_time_ms': reactionTimeMs,
+          'raw_trigger_rt_ms': rawTriggerRtMs,
+          'dial_in_ms': dialInMs,
+        },
+      );
+      final rawSession = response['session'];
+      if (rawSession is! Map) {
+        throw const PracticeTreeApiException(
+          'Server did not return updated session state',
+        );
+      }
+      final session = TournamentSession.fromJson(
+        Map<String, dynamic>.from(rawSession),
+        penaltyBaseMs: penaltyBaseMs,
+      );
+      final rawMatch = response['match'];
+      final match = rawMatch is Map
+          ? TournamentMatch.fromJson(
+              Map<String, dynamic>.from(rawMatch),
+              penaltyBaseMs: penaltyBaseMs,
+            )
+          : null;
+
+      return TournamentPassSubmitResponse(
+        idempotentReplay: response['idempotent_replay'] == true,
+        sessionFinished: response['session_finished'] == true || session.isFinished,
+        triggeredForfeit: response['triggered_forfeit'] == true,
+        session: session,
+        match: match,
+      );
+    } on AuthException catch (e) {
+      throw PracticeTreeApiException(e.message);
+    }
+  }
+
+  /// Legacy batch submission endpoint (kept for backwards compatibility).
   Future<TournamentEntry> submitTournamentRound({
     required int tournamentId,
     required List<TournamentPassRecord> passes,

@@ -19,19 +19,30 @@ class PracticeTreeEngine extends ChangeNotifier {
     TreeMode initialMode = TreeMode.sportsman,
     StageOrderPreference initialStageOrder = StageOrderPreference.stageFirst,
     TreeHandedness initialHandedness = TreeHandedness.rightHanded,
-    PracticeTreeConfig config = const PracticeTreeConfig(),
+    this._config = const PracticeTreeConfig(),
     int initialDialInMs = 0,
+    int? overrideInitialDialInMs,
     bool randomizeDropDelay = true,
+    bool competitionMode = false,
+    bool lockMode = false,
+    bool forceRandomizeDropDelay = false,
+    this._allowDialInAdjust = true,
+    this.onRunCompleted,
     http.Client? httpClient,
     Random? random,
   })  : _authService = authService ?? apiService?.authService,
         _mode = initialMode,
         _stageOrder = initialStageOrder,
         _handedness = initialHandedness,
-        this._config = config,
-        _sportsmanDialInMs = initialDialInMs.clamp(-1000, 1000),
-        _proDialInMs = initialDialInMs.clamp(-1000, 1000),
-        this._randomizeDropDelay = randomizeDropDelay,
+        _sportsmanDialInMs =
+            (overrideInitialDialInMs ?? initialDialInMs).clamp(-1000, 1000),
+        _proDialInMs =
+            (overrideInitialDialInMs ?? initialDialInMs).clamp(-1000, 1000),
+        _preserveExplicitDialIn = overrideInitialDialInMs != null,
+        _randomizeDropDelay = forceRandomizeDropDelay || randomizeDropDelay,
+        _competitionMode = competitionMode,
+        _lockMode = lockMode || competitionMode,
+        _forceRandomizeDropDelay = forceRandomizeDropDelay,
         _random = random ?? Random(),
         _api = apiService ??
             PracticeTreeApiService(
@@ -41,8 +52,10 @@ class PracticeTreeEngine extends ChangeNotifier {
         _ownsApi = apiService == null {
     _authService?.addListener(_onAuthChanged);
     unawaited(restorePersistedSettings());
-    unawaited(syncConfigFromServer());
-    unawaited(refreshLeaderboard());
+    if (!_competitionMode) {
+      unawaited(syncConfigFromServer());
+      unawaited(refreshLeaderboard());
+    }
   }
 
   static const int fingerAdjustGraceMs = 250;
@@ -50,12 +63,37 @@ class PracticeTreeEngine extends ChangeNotifier {
   static String get _envPrefix => 'ndrl_${AppConfig.environment}_practice_tree_';
   static String get _sportsmanDialKey => '${_envPrefix}sportsman_dial_ms';
   static String get _proDialKey => '${_envPrefix}pro_dial_ms';
+  static String get _stageOrderKey => '${_envPrefix}stage_order';
+  static String get _handednessKey => '${_envPrefix}handedness';
   static String get _configCacheKey => '${_envPrefix}config_json';
+
+  /// Reads the saved Practice Tree dial-in (delay adjustment) for [mode]
+  /// so tournament sessions automatically pull over the user's practice settings.
+  static Future<int> loadSavedDialInMs(TreeMode mode) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final key =
+          mode == TreeMode.sportsman ? _sportsmanDialKey : _proDialKey;
+      final saved = prefs.getInt(key);
+      if (saved != null) {
+        return saved.clamp(-1000, 1000);
+      }
+    } on Exception {
+      // Fallback to 0 if storage is unavailable.
+    }
+    return 0;
+  }
 
   final AuthService? _authService;
   final PracticeTreeApiService _api;
   final bool _ownsApi;
   final Random _random;
+  final bool _competitionMode;
+  final bool _lockMode;
+  final bool _forceRandomizeDropDelay;
+  final bool _allowDialInAdjust;
+  final bool _preserveExplicitDialIn;
+  final void Function(PracticeRunResult run)? onRunCompleted;
   final Stopwatch _stopwatch = Stopwatch();
   final List<Timer> _scheduledTimers = <Timer>[];
   final List<PracticeRunResult> _runs = <PracticeRunResult>[];
@@ -106,6 +144,10 @@ class PracticeTreeEngine extends ChangeNotifier {
   TreeBulbState get bulbs => _bulbs;
   PracticeRunResult? get lastResult => _lastResult;
   bool get randomizeDropDelay => _randomizeDropDelay;
+  bool get competitionMode => _competitionMode;
+  bool get isModeLocked => _lockMode;
+  bool get isRandomizeDropDelayLocked => _forceRandomizeDropDelay;
+  bool get allowDialInAdjust => _allowDialInAdjust;
   bool get configSyncedFromServer => _configSyncedFromServer;
   bool get isLoadingLeaderboard => _isLoadingLeaderboard;
   bool get isSubmittingLeaderboard => _isSubmittingLeaderboard;
@@ -191,24 +233,47 @@ class PracticeTreeEngine extends ChangeNotifier {
       final prefs = await SharedPreferences.getInstance();
       final savedSportsman = prefs.getInt(_sportsmanDialKey);
       final savedPro = prefs.getInt(_proDialKey);
+      final savedStageOrder = prefs.getString(_stageOrderKey);
+      final savedHandedness = prefs.getString(_handednessKey);
       final cachedConfigRaw = prefs.getString(_configCacheKey);
 
       var changed = false;
-      if (savedSportsman != null) {
-        final clamped = savedSportsman.clamp(-1000, 1000);
-        if (_sportsmanDialInMs != clamped) {
-          _sportsmanDialInMs = clamped;
+      if (!_preserveExplicitDialIn) {
+        if (savedSportsman != null) {
+          final clamped = savedSportsman.clamp(-1000, 1000);
+          if (_sportsmanDialInMs != clamped) {
+            _sportsmanDialInMs = clamped;
+            changed = true;
+          }
+        }
+        if (savedPro != null) {
+          final clamped = savedPro.clamp(-1000, 1000);
+          if (_proDialInMs != clamped) {
+            _proDialInMs = clamped;
+            changed = true;
+          }
+        }
+      }
+      if (savedStageOrder != null) {
+        final parsedOrder = savedStageOrder == StageOrderPreference.stageSecond.name
+            ? StageOrderPreference.stageSecond
+            : StageOrderPreference.stageFirst;
+        if (_stageOrder != parsedOrder) {
+          _stageOrder = parsedOrder;
           changed = true;
         }
       }
-      if (savedPro != null) {
-        final clamped = savedPro.clamp(-1000, 1000);
-        if (_proDialInMs != clamped) {
-          _proDialInMs = clamped;
+      if (savedHandedness != null) {
+        final parsedHand = savedHandedness == TreeHandedness.leftHanded.name
+            ? TreeHandedness.leftHanded
+            : TreeHandedness.rightHanded;
+        if (_handedness != parsedHand) {
+          _handedness = parsedHand;
           changed = true;
         }
       }
-      if (!_configSyncedFromServer &&
+      if (!_competitionMode &&
+          !_configSyncedFromServer &&
           cachedConfigRaw != null &&
           cachedConfigRaw.isNotEmpty) {
         final decoded = jsonDecode(cachedConfigRaw);
@@ -231,6 +296,16 @@ class PracticeTreeEngine extends ChangeNotifier {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setInt(_sportsmanDialKey, _sportsmanDialInMs);
       await prefs.setInt(_proDialKey, _proDialInMs);
+    } on Exception {
+      // Ignore storage errors on restricted devices.
+    }
+  }
+
+  Future<void> _persistComfortPrefs() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_stageOrderKey, _stageOrder.name);
+      await prefs.setString(_handednessKey, _handedness.name);
     } on Exception {
       // Ignore storage errors on restricted devices.
     }
@@ -443,29 +518,34 @@ class PracticeTreeEngine extends ChangeNotifier {
   // --- Configuration ---
 
   void setMode(TreeMode newMode) {
-    if (_mode == newMode) return;
+    if (_lockMode || _mode == newMode) return;
     resetTree();
     _runs.clear();
     _lastResult = null;
     _mode = newMode;
     notifyListeners();
-    unawaited(refreshLeaderboard(modeOverride: newMode));
+    if (!_competitionMode) {
+      unawaited(refreshLeaderboard(modeOverride: newMode));
+    }
   }
 
   void setStageOrder(StageOrderPreference order) {
     if (_stageOrder == order) return;
     resetTree();
     _stageOrder = order;
+    unawaited(_persistComfortPrefs());
     notifyListeners();
   }
 
   void setHandedness(TreeHandedness value) {
     if (_handedness == value) return;
     _handedness = value;
+    unawaited(_persistComfortPrefs());
     notifyListeners();
   }
 
   void setDialInMs(int ms) {
+    if (!_allowDialInAdjust) return;
     final clamped = ms.clamp(-1000, 1000);
     if (_mode == TreeMode.sportsman) {
       if (_sportsmanDialInMs == clamped) return;
@@ -479,6 +559,7 @@ class PracticeTreeEngine extends ChangeNotifier {
   }
 
   void setRandomizeDropDelay(bool value) {
+    if (_forceRandomizeDropDelay) return;
     if (_randomizeDropDelay == value) return;
     _randomizeDropDelay = value;
     notifyListeners();
@@ -673,6 +754,7 @@ class PracticeTreeEngine extends ChangeNotifier {
 
     _lastResult = result;
     _runs.insert(0, result);
+    onRunCompleted?.call(result);
     notifyListeners();
   }
 
