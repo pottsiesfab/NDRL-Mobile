@@ -7,6 +7,7 @@ import 'profile_screen.dart';
 import 'my_tech_cards_screen.dart';
 import 'bounty_board_screen.dart';
 import 'my_racing_stats_screen.dart';
+import 'practice_tree_screen.dart';
 
 /// Account entry point: sign in when logged out; show a simple account
 /// summary when signed in. The full member profile is a separate route.
@@ -572,6 +573,17 @@ class _NdrlAccountScreenState extends State<NdrlAccountScreen> {
             onTap: () => Navigator.of(context).push(
               MaterialPageRoute<void>(
                 builder: (_) => NdrlBountyBoardScreen(authService: auth),
+              ),
+            ),
+          ),
+
+          _garageTile(
+            icon: Icons.traffic,
+            title: 'Practice Tree',
+            subtitle: 'Practice lights, Tournaments, and Live Head-to-Head',
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => PracticeTreeScreen(authService: auth),
               ),
             ),
           ),

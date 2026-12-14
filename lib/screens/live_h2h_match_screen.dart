@@ -645,31 +645,13 @@ class _LiveH2hMatchScreenState extends State<LiveH2hMatchScreen>
                 children: [
                   _buildScoreboardHeader(room),
                   const SizedBox(height: 10),
-                  if (_statusError != null) ...[
-                    Container(
-                      padding: const EdgeInsets.all(10),
-                      margin: const EdgeInsets.only(bottom: 10),
-                      decoration: BoxDecoration(
-                        color: _red.withValues(alpha: 0.2),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Text(
-                        _statusError!,
-                        style: const TextStyle(color: Colors.white, fontSize: 12.5),
-                      ),
-                    ),
-                  ],
                   if (room.isClosed)
                     _buildClosedRoomBanner(room)
                   else ...[
-                    if (round != null && round.status == 'staging')
-                      _buildShotClockBanner(room, round),
-                    if (round != null && round.status == 'completed') ...[
-                      _buildRoundResultCard(room, round),
-                      const SizedBox(height: 12),
-                      _buildRematchControls(room),
-                    ],
-                    const SizedBox(height: 12),
+                    // Fixed-height banner stays mounted across ALL round phases
+                    // so the Tree + Transbrake NEVER shift vertically under your finger.
+                    _buildLiveStatusBanner(room, round),
+                    const SizedBox(height: 10),
                     _buildTreeAndBrakeRow(
                       room: room,
                       round: round,
@@ -678,6 +660,26 @@ class _LiveH2hMatchScreenState extends State<LiveH2hMatchScreen>
                       rightLane: rightLane,
                       canPressBrake: canPressBrake,
                     ),
+                    if (_statusError != null) ...[
+                      const SizedBox(height: 10),
+                      Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: _red.withValues(alpha: 0.2),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Text(
+                          _statusError!,
+                          style: const TextStyle(color: Colors.white, fontSize: 12.5),
+                        ),
+                      ),
+                    ],
+                    if (round != null && round.status == 'completed') ...[
+                      const SizedBox(height: 12),
+                      _buildRoundResultCard(room, round),
+                      const SizedBox(height: 12),
+                      _buildRematchControls(room),
+                    ],
                     const SizedBox(height: 12),
                     _buildDialInBar(canAdjustDial),
                   ],
@@ -793,76 +795,101 @@ class _LiveH2hMatchScreenState extends State<LiveH2hMatchScreen>
     );
   }
 
-  Widget _buildShotClockBanner(LiveRoomSnapshot room, LiveRoundState round) {
-    final sec = round.stageSecondsRemaining;
-    if (round.opponentStaged && !round.myStaged) {
-      return Container(
-        margin: const EdgeInsets.only(bottom: 10),
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: _red.withValues(alpha: 0.25),
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: _red, width: 1.5),
-        ),
-        child: Row(
-          children: [
-            const Icon(Icons.timer, color: Colors.redAccent),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                '${room.opponentDisplayName} IS STAGED! Hold Transbrake now — ${sec ?? 15}s or you foul out!',
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontWeight: FontWeight.w900,
-                  fontSize: 13,
-                ),
-              ),
-            ),
-          ],
-        ),
-      );
+  /// Always rendered at a fixed height (68px) across staging, tree_active, and
+  /// completed phases so the Transbrake button stays locked to the exact same
+  /// screen coordinates when the opponent stages and activates the tree.
+  Widget _buildLiveStatusBanner(LiveRoomSnapshot room, LiveRoundState? round) {
+    Color bgColor = _surface;
+    Color borderColor = Colors.white12;
+    IconData icon = Icons.sports_score;
+    Color iconColor = _gold;
+    String message =
+        'Hold TRANSBRAKE to stage. Opponent has 15s to stage once you light the bulbs.';
+
+    if (round == null) {
+      message = 'Syncing Staging Lanes...';
+    } else if (round.status == 'tree_active') {
+      if (_submittingResult || (round.mySubmitted && !round.opponentSubmitted)) {
+        bgColor = _surface;
+        borderColor = _gold.withValues(alpha: 0.6);
+        icon = Icons.hourglass_top;
+        iconColor = _gold;
+        message =
+            'Pass locked in! Waiting for ${room.opponentDisplayName} to finish...';
+      } else {
+        bgColor = _green.withValues(alpha: 0.18);
+        borderColor = _green;
+        icon = Icons.flash_on;
+        iconColor = _green;
+        message = 'BOTH STAGED — TREE ACTIVE! Keep holding until your trigger amber!';
+      }
+    } else if (round.status == 'completed') {
+      final outcome = round.myOutcome ?? 'tie';
+      bgColor = switch (outcome) {
+        'win' => _green.withValues(alpha: 0.2),
+        'loss' => _red.withValues(alpha: 0.2),
+        _ => _amber.withValues(alpha: 0.18),
+      };
+      borderColor = switch (outcome) {
+        'win' => _green,
+        'loss' => _red,
+        _ => _amber,
+      };
+      icon = outcome == 'win' ? Icons.emoji_events : Icons.flag;
+      iconColor = borderColor;
+      message = switch (outcome) {
+        'win' => 'WIN LIGHT! Check your times below — tap Race Again or Back to Lobby.',
+        'loss' => 'PASS COMPLETE — See result below to Race Again or return to Lobby.',
+        _ => 'DEAD HEAT TIE! See result below to run it back.',
+      };
+    } else {
+      // round.status == 'staging'
+      final sec = round.stageSecondsRemaining;
+      if (round.opponentStaged && !round.myStaged && !_isFingerDown) {
+        bgColor = _red.withValues(alpha: 0.25);
+        borderColor = _red;
+        icon = Icons.timer;
+        iconColor = Colors.redAccent;
+        message =
+            '${room.opponentDisplayName} IS STAGED! Hold Transbrake now — ${sec ?? 15}s or foul out!';
+      } else if ((round.myStaged || _isFingerDown) && !round.opponentStaged) {
+        bgColor = _amber.withValues(alpha: 0.18);
+        borderColor = _amber;
+        icon = Icons.hourglass_bottom;
+        iconColor = _amber;
+        message =
+            'YOU ARE STAGED — Keep holding! Waiting for ${room.opponentDisplayName} (${sec ?? 15}s clock).';
+      }
     }
 
-    if ((round.myStaged || _isFingerDown) && !round.opponentStaged) {
-      return Container(
-        margin: const EdgeInsets.only(bottom: 10),
-        padding: const EdgeInsets.all(12),
+    return SizedBox(
+      height: 68,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         decoration: BoxDecoration(
-          color: _amber.withValues(alpha: 0.18),
+          color: bgColor,
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: _amber, width: 1.5),
+          border: Border.all(color: borderColor, width: 1.5),
         ),
         child: Row(
           children: [
-            const Icon(Icons.hourglass_bottom, color: _amber),
+            Icon(icon, color: iconColor, size: 22),
             const SizedBox(width: 10),
             Expanded(
               child: Text(
-                'YOU ARE STAGED — Keep holding Transbrake! Waiting for ${room.opponentDisplayName} (${sec ?? 15}s shot clock).',
+                message,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
                   color: Colors.white,
                   fontWeight: FontWeight.w800,
                   fontSize: 12.5,
+                  height: 1.25,
                 ),
               ),
             ),
           ],
         ),
-      );
-    }
-
-    return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      decoration: BoxDecoration(
-        color: _surface,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: Colors.white12),
-      ),
-      child: const Text(
-        'Hold the TRANSBRAKE button to stage. Once one racer stages, the opponent has 15 seconds to stage or fouls out.',
-        textAlign: TextAlign.center,
-        style: TextStyle(color: Colors.white70, fontSize: 12),
       ),
     );
   }
@@ -883,7 +910,7 @@ class _LiveH2hMatchScreenState extends State<LiveH2hMatchScreen>
       statusSub = 'Syncing with Staging Lanes';
     } else if (round.status == 'completed') {
       statusTitle = 'PASS COMPLETE';
-      statusSub = 'Choose Race Again or Back to Lobby above';
+      statusSub = 'Choose Race Again or Back to Lobby below';
     } else if (_submittingResult || (round.mySubmitted && !round.opponentSubmitted)) {
       statusTitle = 'WAITING FOR OPPONENT';
       statusSub = 'Your pass is locked in — awaiting ${room.opponentDisplayName}';
@@ -932,24 +959,37 @@ class _LiveH2hMatchScreenState extends State<LiveH2hMatchScreen>
               onRelease: _onReleaseTransbrake,
             ),
             const SizedBox(height: 12),
-            Text(
-              statusTitle,
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 13.5,
-                fontWeight: FontWeight.w900,
-                letterSpacing: 0.4,
-              ),
-            ),
-            const SizedBox(height: 5),
-            Text(
-              statusSub,
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                color: Colors.white60,
-                fontSize: 11.5,
-                height: 1.25,
+            SizedBox(
+              height: 68,
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.start,
+                children: [
+                  Text(
+                    statusTitle,
+                    textAlign: TextAlign.center,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: 0.3,
+                      height: 1.15,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    statusSub,
+                    textAlign: TextAlign.center,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Colors.white60,
+                      fontSize: 11.5,
+                      height: 1.2,
+                    ),
+                  ),
+                ],
               ),
             ),
           ],
