@@ -136,14 +136,23 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen>
     }
 
     final t = detail.tournament;
+    final usedAttempts = detail.myEntry?.qualifyingAttemptsUsed ??
+        detail.myQualifyingSessions.length;
+    final nextAttemptNum = usedAttempts + 1;
     if (!isResume) {
+      final attemptLine = contextType == 'qualifying' &&
+              t.qualifyingAttemptsAllowed > 1
+          ? '• Qualifying Attempt $nextAttemptNum of ${t.qualifyingAttemptsAllowed} (your best finished attempt sets your seed)\n'
+          : '';
       final confirmed = await showDialog<bool>(
         context: context,
         builder: (ctx) => AlertDialog(
           backgroundColor: _surface,
           title: Text(
             contextType == 'qualifying'
-                ? 'Start Official Qualifying?'
+                ? (t.qualifyingAttemptsAllowed > 1
+                    ? 'Start Qualifying Attempt #$nextAttemptNum?'
+                    : 'Start Official Qualifying?')
                 : 'Start Elimination Match?',
             style: const TextStyle(
               color: Colors.white,
@@ -151,6 +160,7 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen>
             ),
           ),
           content: Text(
+            '$attemptLine'
             '• ${t.passCount} official passes (not rolling — every pass counts)\n'
             '• ${t.maxRedLights} red lights allowed (${t.maxRedLights + 1} red lights = instant auto-forfeit)\n'
             '• Passes save live to the server after each light (cannot reset by closing app)\n'
@@ -416,7 +426,15 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen>
     final mySession = data.myActiveSession;
 
     if (t.status == TournamentStatus.open) {
+      final attemptsUsed = myEntry?.qualifyingAttemptsUsed ??
+          data.myQualifyingSessions.length;
+      final maxAttempts = t.qualifyingAttemptsAllowed;
+      final hasMoreAttempts = attemptsUsed < maxAttempts;
+
       if (mySession != null && mySession.isInProgress) {
+        final attemptSuffix = maxAttempts > 1
+            ? ' #${mySession.attemptNumber}/$maxAttempts'
+            : '';
         return ElevatedButton.icon(
           onPressed: () => _launchSession(
             contextType: 'qualifying',
@@ -424,7 +442,7 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen>
           ),
           icon: const Icon(Icons.play_arrow),
           label: Text(
-            'RESUME QUALIFYING (PASS ${mySession.passesCompleted + 1}/${t.passCount})',
+            'RESUME QUALIFYING$attemptSuffix (PASS ${mySession.passesCompleted + 1}/${t.passCount})',
             style: const TextStyle(fontWeight: FontWeight.w900),
           ),
           style: ElevatedButton.styleFrom(
@@ -434,12 +452,18 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen>
           ),
         );
       }
-      if (myEntry == null || myEntry.status == 'registered') {
+
+      if (myEntry == null ||
+          myEntry.status == 'registered' ||
+          attemptsUsed == 0) {
+        final label = maxAttempts > 1
+            ? 'START QUALIFYING · ATTEMPT 1/$maxAttempts (${t.passCount} PASSES)'
+            : 'START OFFICIAL QUALIFYING (${t.passCount} PASSES)';
         return ElevatedButton.icon(
           onPressed: () => _launchSession(contextType: 'qualifying'),
           icon: const Icon(Icons.flag),
           label: Text(
-            'START OFFICIAL QUALIFYING (${t.passCount} PASSES)',
+            label,
             style: const TextStyle(fontWeight: FontWeight.w900),
           ),
           style: ElevatedButton.styleFrom(
@@ -449,13 +473,41 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen>
           ),
         );
       }
-      return _statusBanner(
+
+      final bestBanner = _statusBanner(
         icon: myEntry.isForfeited ? Icons.warning_amber : Icons.check_circle,
         color: myEntry.isForfeited ? _amber : _green,
         text: myEntry.isForfeited
-            ? 'Qualifying complete (Forfeit Pass #${myEntry.forfeitPassNumber}) · Currently #${myEntry.rank ?? '-'}. Ladder builds at cutoff.'
-            : 'Qualified! Avg ${myEntry.formattedAvgScored} (Currently #${myEntry.rank ?? '-'}). Ladder builds when qualifying closes.',
+            ? 'Best Qualifying: Forfeit Pass #${myEntry.forfeitPassNumber} · Currently #${myEntry.rank ?? '-'}'
+                '${maxAttempts > 1 ? ' ($attemptsUsed/$maxAttempts attempts used)' : ''}.'
+            : 'Best Qualifying: ${myEntry.formattedAvgScored} (Currently #${myEntry.rank ?? '-'})'
+                '${maxAttempts > 1 ? ' · $attemptsUsed/$maxAttempts attempts used.' : '. Ladder builds when qualifying closes.'}',
       );
+
+      if (hasMoreAttempts) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            bestBanner,
+            const SizedBox(height: 8),
+            ElevatedButton.icon(
+              onPressed: () => _launchSession(contextType: 'qualifying'),
+              icon: const Icon(Icons.replay),
+              label: Text(
+                'RUN QUALIFYING ATTEMPT ${attemptsUsed + 1} OF $maxAttempts (IMPROVE SEED)',
+                style: const TextStyle(fontWeight: FontWeight.w900),
+              ),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: _gold,
+                foregroundColor: Colors.black,
+                padding: const EdgeInsets.symmetric(vertical: 12),
+              ),
+            ),
+          ],
+        );
+      }
+
+      return bestBanner;
     }
 
     if (t.status == TournamentStatus.active) {
@@ -946,7 +998,7 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen>
                     ),
                   ),
                   subtitle: Text(
-                    _entrySubtitle(entry),
+                    _entrySubtitle(entry, data.tournament.qualifyingAttemptsAllowed),
                     style: const TextStyle(color: Colors.white60, fontSize: 12),
                   ),
                   trailing: Column(
@@ -982,16 +1034,19 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen>
     );
   }
 
-  String _entrySubtitle(TournamentEntry e) {
+  String _entrySubtitle(TournamentEntry e, int maxAttempts) {
+    final attemptTag = maxAttempts > 1 && e.qualifyingAttemptsUsed > 0
+        ? ' · Att ${e.qualifyingAttemptsUsed}/$maxAttempts'
+        : '';
     if (e.status == 'dns') return 'Did not complete qualifying in time';
     if (e.status == 'registered') return 'Registered · Qualifying pending';
     if (e.status == 'in_progress') {
-      return 'In progress · ${e.passesCompleted} passes run';
+      return 'In progress · ${e.passesCompleted} passes run$attemptTag';
     }
     if (e.isForfeited) {
-      return 'Forfeit on Pass #${e.forfeitPassNumber ?? e.passesCompleted} · ${e.greenCount}G / ${e.redLightCount}R · Dial ${e.formattedDialIn}';
+      return 'Forfeit Pass #${e.forfeitPassNumber ?? e.passesCompleted} · ${e.greenCount}G / ${e.redLightCount}R · Dial ${e.formattedDialIn}$attemptTag';
     }
-    return '${e.greenCount}/${e.passesCompleted} green · ${e.redLightCount} red · Dial ${e.formattedDialIn}';
+    return '${e.greenCount}/${e.passesCompleted} green · ${e.redLightCount} red · Dial ${e.formattedDialIn}$attemptTag';
   }
 
   Widget _rulesTab(PracticeTreeTournament t) {

@@ -367,6 +367,7 @@ class _PracticeTreeTournamentsScreenState
       'my_match_ready' => ('YOUR TURN · RUN MATCH NOW', _green, true),
       'resume_match' => ('RESUME IN-PROGRESS MATCH', _amber, true),
       'can_qualify' => ('QUALIFYING OPEN · STAGE UP', _gold, true),
+      'can_requalify' => ('QUALIFIED · MORE ATTEMPTS AVAILABLE', _gold, true),
       'resume_qualifying' => ('RESUME QUALIFYING SESSION', _amber, true),
       'qualified_waiting' => ('QUALIFIED · WAITING FOR LADDER', _green, false),
       'waiting_opponent' => ('RUN COMPLETE · WAITING ON OPPONENT', _gold, false),

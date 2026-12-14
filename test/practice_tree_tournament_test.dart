@@ -353,4 +353,22 @@ void main() {
     expect(match.opponentForAccount(99)?.hasFinished, isTrue);
     expect(match.opponentForAccount(99)?.session, isNull);
   });
+
+  test('TournamentEntry parses qualifying_attempts_used for multi-attempt qualifying', () {
+    final entry = TournamentEntry.fromJson(<String, dynamic>{
+      'entry_id': 42,
+      'tournament_id': 77,
+      'account_id': 99,
+      'display_name': 'Cory',
+      'qualifying_attempts_used': 2,
+      'passes_completed': 10,
+      'green_count': 9,
+      'red_light_count': 1,
+      'avg_scored_ms': 18.5,
+      'status': 'completed',
+    });
+
+    expect(entry.qualifyingAttemptsUsed, 2);
+    expect(entry.status, 'completed');
+  });
 }

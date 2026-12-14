@@ -568,6 +568,7 @@ class TournamentEntry {
     required this.displayName,
     this.seedNumber,
     this.qualifyingSessionId,
+    this.qualifyingAttemptsUsed = 0,
     this.dialInMs = 0,
     this.passesCompleted = 0,
     this.greenCount = 0,
@@ -591,6 +592,7 @@ class TournamentEntry {
   final String displayName;
   final int? seedNumber;
   final int? qualifyingSessionId;
+  final int qualifyingAttemptsUsed;
   final int dialInMs;
   final int passesCompleted;
   final int greenCount;
@@ -784,6 +786,7 @@ class TournamentEntry {
       qualifyingSessionId: json['qualifying_session_id'] == null
           ? null
           : _parseInt(json['qualifying_session_id'], 0),
+      qualifyingAttemptsUsed: _parseInt(json['qualifying_attempts_used'], 0),
       dialInMs: _parseInt(json['dial_in_ms'], 0),
       passesCompleted: _parseInt(json['passes_completed'], 0),
       greenCount: _parseInt(json['green_count'], 0),
@@ -817,6 +820,7 @@ class TournamentDetailData {
     this.myEntry,
     this.myActiveMatch,
     this.myActiveSession,
+    this.myQualifyingSessions = const <TournamentSession>[],
     this.serverUtc,
   });
 
@@ -826,6 +830,7 @@ class TournamentDetailData {
   final TournamentEntry? myEntry;
   final TournamentMatch? myActiveMatch;
   final TournamentSession? myActiveSession;
+  final List<TournamentSession> myQualifyingSessions;
   final DateTime? serverUtc;
 }
 

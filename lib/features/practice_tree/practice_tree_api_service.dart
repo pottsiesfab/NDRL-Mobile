@@ -286,6 +286,21 @@ class PracticeTreeApiService {
           )
         : null;
 
+    final myQualifyingSessions = <TournamentSession>[];
+    final rawQualSessions = json['my_qualifying_sessions'];
+    if (rawQualSessions is List) {
+      for (final item in rawQualSessions) {
+        if (item is Map) {
+          myQualifyingSessions.add(
+            TournamentSession.fromJson(
+              Map<String, dynamic>.from(item),
+              penaltyBaseMs: penalty,
+            ),
+          );
+        }
+      }
+    }
+
     return TournamentDetailData(
       tournament: tournament,
       standings: List.unmodifiable(standings),
@@ -293,6 +308,7 @@ class PracticeTreeApiService {
       myEntry: myEntry,
       myActiveMatch: myActiveMatch,
       myActiveSession: myActiveSession,
+      myQualifyingSessions: List.unmodifiable(myQualifyingSessions),
       serverUtc: parseTournamentUtc(json['server_utc']?.toString()),
     );
   }

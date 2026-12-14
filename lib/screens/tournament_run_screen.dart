@@ -300,7 +300,9 @@ class _TournamentRunScreenState extends State<TournamentRunScreen> {
                     const SizedBox(height: 2),
                     Text(
                       widget.contextType == 'qualifying'
-                          ? '${t.mode.label} · Single Official Qualifying'
+                          ? (t.qualifyingAttemptsAllowed > 1
+                              ? '${t.mode.label} · Qualifying Attempt ${s.attemptNumber} of ${t.qualifyingAttemptsAllowed}'
+                              : '${t.mode.label} · Single Official Qualifying')
                           : '${t.mode.label} · vs ${widget.opponentName ?? 'Opponent'}',
                       style: const TextStyle(color: Colors.white70, fontSize: 12),
                     ),
@@ -809,15 +811,22 @@ class _TournamentRunScreenState extends State<TournamentRunScreen> {
     String subtext;
     Color accent;
 
+    final t = _controller.tournament;
+    final remainingAttempts =
+        (t.qualifyingAttemptsAllowed - s.attemptNumber).clamp(0, 99);
     if (s.isForfeitedStatus) {
       headline = 'AUTO-FORFEIT ON PASS #${s.forfeitPassNumber ?? s.passesCompleted}';
-      subtext =
-          'Exceeded ${_controller.maxRedLights} red lights. Your final worst-ball average is ${s.formattedAvgScored}.';
+      subtext = widget.contextType == 'qualifying' && remainingAttempts > 0
+          ? 'Exceeded ${_controller.maxRedLights} red lights on Attempt #${s.attemptNumber}. Your best earlier qualifying score (if any) is preserved, and you have $remainingAttempts attempt${remainingAttempts == 1 ? '' : 's'} remaining.'
+          : 'Exceeded ${_controller.maxRedLights} red lights. Your final worst-ball average is ${s.formattedAvgScored}.';
       accent = _red;
     } else if (widget.contextType == 'qualifying') {
-      headline = 'QUALIFYING COMPLETE · ${s.formattedAvgScored}';
-      subtext =
-          '${s.greenCount}/${s.passesCompleted} green · ${s.redLightCount} red. Check the Qualifying tab for your ladder seed!';
+      headline = t.qualifyingAttemptsAllowed > 1
+          ? 'ATTEMPT #${s.attemptNumber} COMPLETE · ${s.formattedAvgScored}'
+          : 'QUALIFYING COMPLETE · ${s.formattedAvgScored}';
+      subtext = remainingAttempts > 0
+          ? '${s.greenCount}/${s.passesCompleted} green · ${s.redLightCount} red. Your best qualifying attempt sets your seed — you still have $remainingAttempts attempt${remainingAttempts == 1 ? '' : 's'} left!'
+          : '${s.greenCount}/${s.passesCompleted} green · ${s.redLightCount} red. Check the Qualifying tab for your ladder seed!';
       accent = _green;
     } else if (match != null && match.isCompleted && mySide != null) {
       final won = match.winnerEntryId == mySide.entryId;
