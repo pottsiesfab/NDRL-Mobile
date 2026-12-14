@@ -9,6 +9,7 @@ import '../services/auth_service.dart';
 import '../widgets/practice_tree_sponsor_splash.dart';
 import '../widgets/practice_tree_widgets.dart';
 import '../widgets/sponsor_ad_widget.dart';
+import 'live_h2h_lobby_screen.dart';
 import 'login_screen.dart';
 import 'practice_tree_leaderboard_screen.dart';
 import 'practice_tree_tournaments_screen.dart';
@@ -97,6 +98,60 @@ class _PracticeTreeScreenState extends State<PracticeTreeScreen> {
     await _engine.restorePersistedSettings();
   }
 
+  Future<void> _openLiveH2h() async {
+    final auth = widget.authService;
+    if (auth == null || !auth.signedIn) {
+      if (!mounted) return;
+      final goLogin = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          backgroundColor: _surface,
+          title: const Text(
+            'Member Sign-In Required',
+            style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800),
+          ),
+          content: const Text(
+            'Sign in with your NDRL member account to enter Live Head-to-Head Staging Lanes and track your Overall & Head-to-Head win-loss records.',
+            style: TextStyle(color: Colors.white70),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text('Cancel', style: TextStyle(color: Colors.white70)),
+            ),
+            ElevatedButton(
+              onPressed: () => Navigator.of(ctx).pop(true),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: _gold,
+                foregroundColor: Colors.black,
+              ),
+              child: const Text('Sign In'),
+            ),
+          ],
+        ),
+      );
+      if (goLogin == true && auth != null && mounted) {
+        await Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => NdrlLoginScreen(authService: auth),
+          ),
+        );
+      }
+      if (auth == null || !auth.signedIn || !mounted) return;
+    }
+
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => LiveH2hLobbyScreen(
+          authService: auth,
+          initialMode: _engine.mode,
+        ),
+      ),
+    );
+    if (!mounted) return;
+    await _engine.restorePersistedSettings();
+  }
+
   Future<void> _handleLeaderboardSubmit() async {
     if (!_engine.canSubmitLastTenAverage) return;
 
@@ -173,6 +228,11 @@ class _PracticeTreeScreenState extends State<PracticeTreeScreen> {
               style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: 1.2),
             ),
             actions: [
+              IconButton(
+                tooltip: 'Live Head-to-Head',
+                icon: const Icon(Icons.flash_on, color: _gold),
+                onPressed: _openLiveH2h,
+              ),
               IconButton(
                 tooltip: 'Tournaments',
                 icon: const Icon(Icons.emoji_events, color: _gold),
@@ -631,6 +691,21 @@ class _PracticeTreeScreenState extends State<PracticeTreeScreen> {
                 ),
               ),
             ],
+          ),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            onPressed: _openLiveH2h,
+            icon: const Icon(Icons.flash_on, size: 18),
+            label: const Text(
+              'LIVE HEAD-TO-HEAD STAGING LANES',
+              style: TextStyle(fontWeight: FontWeight.w900, fontSize: 12.5),
+            ),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: Colors.white,
+              backgroundColor: _red.withValues(alpha: 0.22),
+              side: const BorderSide(color: _red),
+              padding: const EdgeInsets.symmetric(vertical: 11),
+            ),
           ),
         ],
       ),
