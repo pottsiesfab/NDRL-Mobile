@@ -26,6 +26,17 @@ ALTER TABLE notify_messages
     MODIFY COLUMN audience VARCHAR(32) NOT NULL,
     MODIFY COLUMN created_by_portal_user_id INT UNSIGNED NULL;
 
+ALTER TABLE notify_messages
+    DROP CONSTRAINT IF EXISTS chk_notify_message_audience;
+
+ALTER TABLE notify_messages
+    ADD CONSTRAINT chk_notify_message_audience CHECK (
+        (`audience` = 'class' AND `class_id` IS NOT NULL AND (`event_id` IS NOT NULL OR `message_type` = 'news'))
+        OR (`audience` = 'event' AND `event_id` IS NOT NULL AND `class_id` IS NULL)
+        OR (`audience` = 'news' AND `event_id` IS NULL AND `class_id` IS NULL)
+        OR (`audience` = 'tournament' AND `tournament_id` IS NOT NULL AND `event_id` IS NULL AND `class_id` IS NULL)
+    );
+
 CREATE INDEX IF NOT EXISTS idx_nm_tournament
     ON notify_messages (tournament_id, status);
 
