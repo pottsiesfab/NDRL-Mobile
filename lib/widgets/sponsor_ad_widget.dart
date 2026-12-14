@@ -29,6 +29,7 @@ class NdrlSponsorAdWidget extends StatefulWidget {
 class _NdrlSponsorAdWidgetState extends State<NdrlSponsorAdWidget>
     with WidgetsBindingObserver {
   final Random _random = Random();
+  final Key _visibilityKey = UniqueKey();
   SponsorAdBatch? _batch;
   Timer? _rotationTimer;
   int _currentIndex = 0;
@@ -198,7 +199,7 @@ class _NdrlSponsorAdWidgetState extends State<NdrlSponsorAdWidget>
     if (ads == null || ads.isEmpty) return const SizedBox.shrink();
     final ad = ads[_currentIndex.clamp(0, ads.length - 1).toInt()];
     return VisibilityDetector(
-      key: ValueKey('sponsor-${widget.placement}'),
+      key: _visibilityKey,
       onVisibilityChanged: (info) {
         final visible = info.visibleFraction >= 0.5;
         if (visible == _visible) return;

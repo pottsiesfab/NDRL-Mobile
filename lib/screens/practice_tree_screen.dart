@@ -1,9 +1,14 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../features/practice_tree/tree_engine.dart';
 import '../features/practice_tree/tree_models.dart';
+import '../models/sponsor_ad.dart';
 import '../services/auth_service.dart';
+import '../widgets/practice_tree_sponsor_splash.dart';
 import '../widgets/practice_tree_widgets.dart';
+import '../widgets/sponsor_ad_widget.dart';
 import 'login_screen.dart';
 import 'practice_tree_leaderboard_screen.dart';
 import 'practice_tree_tournaments_screen.dart';
@@ -31,6 +36,25 @@ class _PracticeTreeScreenState extends State<PracticeTreeScreen> {
   late final PracticeTreeEngine _engine = PracticeTreeEngine(
     authService: widget.authService,
   );
+
+  SponsorAd? _splashAd;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_maybeShowSponsorSplash());
+  }
+
+  Future<void> _maybeShowSponsorSplash() async {
+    final ad = await PracticeTreeSplashCoordinator.resolveSplashAdIfEligible();
+    if (!mounted || ad == null) return;
+    // Never interrupt if the user already started staging on the tree.
+    if (_engine.phase != TreePhase.idle && _engine.phase != TreePhase.finished) {
+      return;
+    }
+    unawaited(PracticeTreeSplashCoordinator.markShown());
+    setState(() => _splashAd = ad);
+  }
 
   @override
   void dispose() {
@@ -137,61 +161,85 @@ class _PracticeTreeScreenState extends State<PracticeTreeScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: _bg,
-      appBar: AppBar(
-        backgroundColor: _bg,
-        foregroundColor: Colors.white,
-        title: const Text(
-          'PRACTICE TREE',
-          style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: 1.2),
-        ),
-        actions: [
-          IconButton(
-            tooltip: 'Tournaments',
-            icon: const Icon(Icons.emoji_events, color: _gold),
-            onPressed: _openTournaments,
-          ),
-          IconButton(
-            tooltip: 'Leaderboard',
-            icon: const Icon(Icons.leaderboard),
-            onPressed: _openLeaderboard,
-          ),
-          IconButton(
-            tooltip: 'Reset tree',
-            icon: const Icon(Icons.refresh),
-            onPressed: _engine.resetTree,
-          ),
-        ],
-      ),
-      body: ListenableBuilder(
-        listenable: _engine,
-        builder: (context, _) {
-          final last = _engine.lastResult;
-          final lastTen = _engine.lastTenSummary;
-          final submittedLeaderboard = _engine.submittedLeaderboardSummary;
-          final modeRuns = _engine.currentModeRuns;
-
-          return ListView(
-            padding: const EdgeInsets.all(16),
-            children: [
-              _modeAndDelayCard(),
-              const SizedBox(height: 14),
-              _treeAndLaunchRow(),
-              const SizedBox(height: 14),
-              if (last != null) ...[
-                _lastRunCard(last),
-                const SizedBox(height: 14),
-              ],
-              _lastTenAndLeaderboardCard(lastTen, submittedLeaderboard),
-              const SizedBox(height: 14),
-              _stagingAndHandCard(),
-              const SizedBox(height: 16),
-              _recentRunsSection(modeRuns),
+    return Stack(
+      children: [
+        Scaffold(
+          backgroundColor: _bg,
+          appBar: AppBar(
+            backgroundColor: _bg,
+            foregroundColor: Colors.white,
+            title: const Text(
+              'PRACTICE TREE',
+              style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: 1.2),
+            ),
+            actions: [
+              IconButton(
+                tooltip: 'Tournaments',
+                icon: const Icon(Icons.emoji_events, color: _gold),
+                onPressed: _openTournaments,
+              ),
+              IconButton(
+                tooltip: 'Leaderboard',
+                icon: const Icon(Icons.leaderboard),
+                onPressed: _openLeaderboard,
+              ),
+              IconButton(
+                tooltip: 'Reset tree',
+                icon: const Icon(Icons.refresh),
+                onPressed: _engine.resetTree,
+              ),
             ],
-          );
-        },
-      ),
+          ),
+          body: ListenableBuilder(
+            listenable: _engine,
+            builder: (context, _) {
+              final last = _engine.lastResult;
+              final lastTen = _engine.lastTenSummary;
+              final submittedLeaderboard = _engine.submittedLeaderboardSummary;
+              final modeRuns = _engine.currentModeRuns;
+              final adCanRotate = _splashAd == null &&
+                  (_engine.phase == TreePhase.idle ||
+                      _engine.phase == TreePhase.finished);
+
+              return ListView(
+                padding: const EdgeInsets.all(16),
+                children: [
+                  _modeAndDelayCard(),
+                  const SizedBox(height: 14),
+                  _treeAndLaunchRow(),
+                  const SizedBox(height: 14),
+                  if (last != null) ...[
+                    _lastRunCard(last),
+                    const SizedBox(height: 14),
+                  ],
+                  _lastTenAndLeaderboardCard(lastTen, submittedLeaderboard),
+                  const SizedBox(height: 14),
+                  NdrlSponsorAdWidget(
+                    placement: 'practice_tree',
+                    isActive: adCanRotate,
+                    heading: 'PRACTICE TREE PARTNER',
+                  ),
+                  const SizedBox(height: 14),
+                  _stagingAndHandCard(),
+                  const SizedBox(height: 16),
+                  _recentRunsSection(modeRuns),
+                ],
+              );
+            },
+          ),
+        ),
+        if (_splashAd != null)
+          Positioned.fill(
+            child: PracticeTreeSponsorSplashOverlay(
+              ad: _splashAd!,
+              onDismissed: () {
+                if (mounted) {
+                  setState(() => _splashAd = null);
+                }
+              },
+            ),
+          ),
+      ],
     );
   }
 

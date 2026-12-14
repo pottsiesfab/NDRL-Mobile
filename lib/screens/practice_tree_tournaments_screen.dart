@@ -6,6 +6,7 @@ import '../features/practice_tree/practice_tree_api_service.dart';
 import '../features/practice_tree/tournament_models.dart';
 import '../features/practice_tree/tree_models.dart';
 import '../services/auth_service.dart';
+import '../widgets/sponsor_ad_widget.dart';
 import 'tournament_detail_screen.dart';
 
 class PracticeTreeTournamentsScreen extends StatefulWidget {
@@ -167,6 +168,11 @@ class _PracticeTreeTournamentsScreenState
               )
             else
               ..._tournaments.map(_buildTournamentCard),
+            const SizedBox(height: 14),
+            const NdrlSponsorAdWidget(
+              placement: 'practice_tree',
+              heading: 'TOURNAMENT PARTNER',
+            ),
           ],
         ),
       ),

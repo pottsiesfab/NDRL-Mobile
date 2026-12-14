@@ -136,6 +136,8 @@ class _NdrlNotificationSettingsScreenState
         _preferences = {
           'news': rawPrefs['news'] == true,
           'event_general': rawPrefs['event_general'] == true,
+          'practice_tree_tournament':
+              rawPrefs['practice_tree_tournament'] != false,
         };
         _notificationsEnabled = result['notifications_enabled'] == true;
         _seasonName = season is Map
@@ -450,6 +452,11 @@ class _NdrlNotificationSettingsScreenState
               'news',
               'NDRL News',
               'League news and announcements',
+            ),
+            _preferenceTile(
+              'practice_tree_tournament',
+              'Practice Tree Tournaments',
+              'Matchup pairings, daily run reminders, and round results',
             ),
           ],
           const SizedBox(height: 24),

@@ -8,8 +8,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 
+import '../services/auth_service.dart';
 import '../services/device_service.dart';
 import 'notification_settings_screen.dart';
+import 'tournament_detail_screen.dart';
 
 const _surface = Color(0xFF242428);
 const _gold = Color(0xFFD1AC67);
@@ -21,10 +23,12 @@ class NdrlAlertsScreen extends StatefulWidget {
   const NdrlAlertsScreen({
     super.key,
     required this.deviceService,
+    this.authService,
     this.isActive = false,
   });
 
   final DeviceService deviceService;
+  final AuthService? authService;
   final bool isActive;
 
   @override
@@ -286,7 +290,23 @@ class _NdrlAlertsScreenState extends State<NdrlAlertsScreen>
                 ],
               ),
             ),
-          for (final item in _items) _AlertCard(item: item),
+          for (final item in _items)
+            _AlertCard(
+              item: item,
+              onTap: item.tournamentId != null
+                  ? () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => TournamentDetailScreen(
+                            tournamentId: item.tournamentId!,
+                            initialTitle: item.tournamentTitle,
+                            authService: widget.authService,
+                          ),
+                        ),
+                      );
+                    }
+                  : null,
+            ),
           if (_hasMore && !_loading) ...[
             const SizedBox(height: 12),
             OutlinedButton.icon(
@@ -325,6 +345,8 @@ class _HistoryItem {
     this.className,
     this.eventName,
     this.roundLabel,
+    this.tournamentId,
+    this.tournamentTitle,
   });
 
   final int id;
@@ -335,6 +357,8 @@ class _HistoryItem {
   final String? className;
   final String? eventName;
   final String? roundLabel;
+  final int? tournamentId;
+  final String? tournamentTitle;
 
   factory _HistoryItem.fromJson(Map<String, dynamic> json) {
     final id = json['message_id'];
@@ -344,6 +368,10 @@ class _HistoryItem {
     if (id is! int || title is! String || body is! String || time is! String) {
       throw const FormatException('Invalid notification fields');
     }
+    final rawTid = json['tournament_id'];
+    final tid = rawTid is int
+        ? rawTid
+        : int.tryParse(rawTid?.toString() ?? '');
     return _HistoryItem(
       id: id,
       type: json['message_type']?.toString() ?? 'notification',
@@ -353,13 +381,16 @@ class _HistoryItem {
       className: json['class_name']?.toString(),
       eventName: json['event_name']?.toString(),
       roundLabel: json['round_label']?.toString(),
+      tournamentId: (tid != null && tid > 0) ? tid : null,
+      tournamentTitle: json['tournament_title']?.toString(),
     );
   }
 }
 
 class _AlertCard extends StatelessWidget {
-  const _AlertCard({required this.item});
+  const _AlertCard({required this.item, this.onTap});
   final _HistoryItem item;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -367,65 +398,88 @@ class _AlertCard extends StatelessWidget {
     final dateText =
         '${date.month}/${date.day}/${date.year}  '
         '${_clock(date)}';
+    final isTournament = item.type == 'tournament';
     final details = [
+      item.tournamentTitle,
       item.className,
       item.roundLabel,
       item.eventName,
     ].whereType<String>().where((s) => s.trim().isNotEmpty).toList();
-    return Card(
-      color: _surface,
-      margin: const EdgeInsets.only(bottom: 10),
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(
-                  item.type == 'staging'
-                      ? Icons.flag_outlined
-                      : Icons.notifications_outlined,
-                  size: 17,
-                  color: _gold,
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    item.type.replaceAll('_', ' ').toUpperCase(),
-                    style: const TextStyle(
-                      color: _gold,
-                      fontSize: 11,
-                      fontWeight: FontWeight.bold,
-                      letterSpacing: 1,
-                    ),
+    final content = Padding(
+      padding: const EdgeInsets.all(14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                isTournament
+                    ? Icons.emoji_events_outlined
+                    : (item.type == 'staging'
+                          ? Icons.flag_outlined
+                          : Icons.notifications_outlined),
+                size: 17,
+                color: _gold,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  isTournament
+                      ? 'PRACTICE TREE TOURNAMENT'
+                      : item.type.replaceAll('_', ' ').toUpperCase(),
+                  style: const TextStyle(
+                    color: _gold,
+                    fontSize: 11,
+                    fontWeight: FontWeight.bold,
+                    letterSpacing: 1,
                   ),
                 ),
-                Text(
-                  dateText,
-                  style: const TextStyle(color: Colors.white60, fontSize: 11),
-                ),
-              ],
-            ),
-            const SizedBox(height: 9),
-            Text(
-              item.title,
-              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-            ),
-            if (item.body.trim().isNotEmpty) ...[
-              const SizedBox(height: 6),
-              Text(item.body, style: const TextStyle(color: Colors.white70)),
-            ],
-            if (details.isNotEmpty) ...[
-              const SizedBox(height: 9),
+              ),
               Text(
-                details.join(' Â· '),
-                style: const TextStyle(color: _gold, fontSize: 12),
+                dateText,
+                style: const TextStyle(color: Colors.white60, fontSize: 11),
               ),
             ],
+          ),
+          const SizedBox(height: 9),
+          Text(
+            item.title,
+            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+          ),
+          if (item.body.trim().isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Text(item.body, style: const TextStyle(color: Colors.white70)),
           ],
-        ),
+          if (details.isNotEmpty || onTap != null) ...[
+            const SizedBox(height: 9),
+            Row(
+              children: [
+                if (details.isNotEmpty)
+                  Expanded(
+                    child: Text(
+                      details.join(' · '),
+                      style: const TextStyle(color: _gold, fontSize: 12),
+                    ),
+                  )
+                else
+                  const Spacer(),
+                if (onTap != null)
+                  const Icon(
+                    Icons.chevron_right,
+                    size: 18,
+                    color: Colors.white54,
+                  ),
+              ],
+            ),
+          ],
+        ],
       ),
+    );
+    return Card(
+      color: _surface,
+      clipBehavior: Clip.antiAlias,
+      margin: const EdgeInsets.only(bottom: 10),
+      child: onTap != null ? InkWell(onTap: onTap, child: content) : content,
     );
   }
 

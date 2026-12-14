@@ -4,6 +4,7 @@ import '../features/practice_tree/practice_tree_api_service.dart';
 import '../features/practice_tree/tournament_models.dart';
 import '../features/practice_tree/tree_models.dart';
 import '../services/auth_service.dart';
+import '../widgets/sponsor_ad_widget.dart';
 
 class PracticeTreeLeaderboardScreen extends StatefulWidget {
   const PracticeTreeLeaderboardScreen({
@@ -128,6 +129,11 @@ class _PracticeTreeLeaderboardScreenState
             ),
             const SizedBox(height: 12),
             _rulesBanner(),
+            const SizedBox(height: 14),
+            const NdrlSponsorAdWidget(
+              placement: 'practice_tree',
+              heading: 'FEATURED NDRL PARTNER',
+            ),
             const SizedBox(height: 14),
             if (_error != null) ...[
               Container(

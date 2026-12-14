@@ -9,6 +9,7 @@ import '../features/practice_tree/tree_engine.dart';
 import '../features/practice_tree/tree_models.dart';
 import '../services/auth_service.dart';
 import '../widgets/practice_tree_widgets.dart';
+import '../widgets/sponsor_ad_widget.dart';
 
 class TournamentRunScreen extends StatefulWidget {
   const TournamentRunScreen({
@@ -239,6 +240,12 @@ class _TournamentRunScreenState extends State<TournamentRunScreen> {
                     ],
                     if (_controller.isFinished) ...[
                       _finishedSummaryCard(),
+                      const SizedBox(height: 14),
+                      const NdrlSponsorAdWidget(
+                        placement: 'practice_tree',
+                        isActive: true,
+                        heading: 'ROUND PRESENTED BY',
+                      ),
                       const SizedBox(height: 14),
                     ] else ...[
                       _treeAndLaunchRow(_engine!),

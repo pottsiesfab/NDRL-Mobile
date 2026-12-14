@@ -8,6 +8,7 @@ import '../services/auth_service.dart';
 import '../services/device_service.dart';
 import '../services/official_access_service.dart';
 import '../services/season_context_service.dart';
+import '../widgets/practice_tree_sponsor_splash.dart';
 import '../widgets/push_permission_banner.dart';
 import '../widgets/sponsor_ad_widget.dart';
 import 'about_ndrl_screen.dart';
@@ -27,6 +28,8 @@ import 'season_points_screen.dart';
 import 'sponsors_screen.dart';
 import 'staging_screen.dart';
 import 'practice_tree_screen.dart';
+import 'practice_tree_tournaments_screen.dart';
+import 'tournament_detail_screen.dart';
 
 const ndrlBackground = Color(0xFF111111);
 const ndrlSurface = Color(0xFF242428);
@@ -73,6 +76,7 @@ class _NdrlAppShellState extends State<NdrlAppShell> {
       if (_appInForeground) _refreshContext();
     });
     _setupPushRouting();
+    unawaited(PracticeTreeSplashCoordinator.prefetch());
   }
 
   void _setupPushRouting() {
@@ -153,6 +157,21 @@ class _NdrlAppShellState extends State<NdrlAppShell> {
 
     if (kind == 'news' || msgType == 'news') {
       _openFeature('NDRL News');
+      return;
+    }
+
+    if (kind == 'practice_tree_tournament' || msgType == 'tournament') {
+      final tid = int.tryParse(data['tournament_id']?.toString() ?? '');
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => (tid != null && tid > 0)
+              ? TournamentDetailScreen(
+                  tournamentId: tid,
+                  authService: widget.authService,
+                )
+              : PracticeTreeTournamentsScreen(authService: widget.authService),
+        ),
+      );
       return;
     }
 
@@ -335,6 +354,7 @@ class _NdrlAppShellState extends State<NdrlAppShell> {
       const NdrlEventsScreen(),
       NdrlAlertsScreen(
         deviceService: widget.deviceService,
+        authService: widget.authService,
         isActive: _selectedIndex == _alertsIndex,
       ),
       ListenableBuilder(

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../features/practice_tree/practice_tree_api_service.dart';
 import '../features/practice_tree/tournament_models.dart';
 import '../services/auth_service.dart';
+import '../widgets/sponsor_ad_widget.dart';
 import 'login_screen.dart';
 import 'tournament_run_screen.dart';
 
@@ -48,15 +49,21 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen>
   @override
   void initState() {
     super.initState();
+    _tabController.addListener(_onTabChanged);
     _loadDetail();
     _clockTimer = Timer.periodic(const Duration(seconds: 15), (_) {
       if (mounted) setState(() {});
     });
   }
 
+  void _onTabChanged() {
+    if (mounted) setState(() {});
+  }
+
   @override
   void dispose() {
     _clockTimer?.cancel();
+    _tabController.removeListener(_onTabChanged);
     _tabController.dispose();
     _api.dispose();
     super.dispose();
@@ -752,6 +759,12 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen>
           ),
           const SizedBox(height: 10),
           ...selectedRound.matches.map((m) => _matchCard(m)),
+          const SizedBox(height: 14),
+          NdrlSponsorAdWidget(
+            placement: 'practice_tree',
+            isActive: _tabController.index == 0,
+            heading: 'TOURNAMENT PARTNER',
+          ),
         ],
       ),
     );
@@ -1029,6 +1042,12 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen>
                 ),
               );
             }),
+          const SizedBox(height: 14),
+          NdrlSponsorAdWidget(
+            placement: 'practice_tree',
+            isActive: _tabController.index == 1,
+            heading: 'TOURNAMENT PARTNER',
+          ),
         ],
       ),
     );
