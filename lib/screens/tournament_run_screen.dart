@@ -675,8 +675,8 @@ class _TournamentRunScreenState extends State<TournamentRunScreen> {
                     const SizedBox(height: 3),
                     Text(
                       t.allowDialInAdjust
-                          ? 'Adjustable between passes · Base ${t.formattedHumanBaseline} · Drop delay randomized'
-                          : 'Dial-in locked for this tournament · Base ${t.formattedHumanBaseline}',
+                          ? 'Adjustable between passes · Drop delay randomized'
+                          : 'Dial-in locked for this tournament',
                       style: const TextStyle(color: Colors.white60, fontSize: 11.5),
                     ),
                   ],
@@ -956,7 +956,7 @@ class _TournamentRunScreenState extends State<TournamentRunScreen> {
                 title: Text(
                   p.isRedLight
                       ? 'RED ${p.formattedRt}  •  Scored +${p.formattedScoredRt}${p.triggeredForfeit ? ' (FORFEIT)' : ''}'
-                      : 'GREEN ${p.formattedRt}  •  Trigger ${p.formattedTriggerRt}',
+                      : 'GREEN ${p.formattedRt}',
                   style: const TextStyle(
                     color: Colors.white,
                     fontWeight: FontWeight.w800,

@@ -1074,7 +1074,6 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen>
       ('Passes per Session', '${t.passCount} fixed passes (not rolling)'),
       ('Red Light Limit', '${t.maxRedLights} allowed (${t.maxRedLights + 1} = instant auto-forfeit)'),
       ('Worst-Ball Penalty', '+${t.formattedPenaltyBase} + |Red Light RT|'),
-      ('Human Baseline', t.formattedHumanBaseline),
       ('Qualifying Attempts', '${t.qualifyingAttemptsAllowed} official attempt${t.qualifyingAttemptsAllowed == 1 ? '' : 's'}'),
       ('Daily Round Window', '${t.roundDurationHours} hours per elimination round'),
       ('Dial-In Adjustment', t.allowDialInAdjust ? 'Allowed between passes (pulled from Practice Tree)' : 'Locked at session start'),
@@ -1210,7 +1209,7 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen>
                         ),
                       ),
                       subtitle: Text(
-                        'Dial ${p.formattedDialIn} · Trigger ${p.formattedTriggerRt}',
+                        'Dial-in ${p.formattedDialIn}',
                         style: const TextStyle(color: Colors.white60, fontSize: 11.5),
                       ),
                       trailing: p.triggeredForfeit

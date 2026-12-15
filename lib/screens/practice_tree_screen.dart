@@ -339,38 +339,14 @@ class _PracticeTreeScreenState extends State<PracticeTreeScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
-                      children: [
-                        const Text(
-                          'DIAL-IN (FROM .000)',
-                          style: TextStyle(
-                            color: _gold,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: 1.0,
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 6,
-                            vertical: 2,
-                          ),
-                          decoration: BoxDecoration(
-                            color: _bg,
-                            borderRadius: BorderRadius.circular(4),
-                            border: Border.all(color: Colors.white12),
-                          ),
-                          child: Text(
-                            'Base ${_engine.formattedHumanBaseline}',
-                            style: const TextStyle(
-                              color: Colors.white70,
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ),
-                      ],
+                    const Text(
+                      'DIAL-IN (FROM .000)',
+                      style: TextStyle(
+                        color: _gold,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 1.0,
+                      ),
                     ),
                     const SizedBox(height: 2),
                     const Text(
@@ -557,28 +533,16 @@ class _PracticeTreeScreenState extends State<PracticeTreeScreen> {
             ],
           ),
           const SizedBox(height: 8),
-          Row(
-            children: [
-              Expanded(
-                child: _metricTile(
-                  'DIALED RT',
-                  run.formattedRt,
-                  rtColor,
-                  subtitle: run.isRedLight
-                      ? 'Worst-ball: +${run.formattedScoredRt}'
-                      : null,
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: _metricTile(
-                  'TRIGGER RT',
-                  run.formattedTriggerRt,
-                  _gold,
-                  subtitle: 'Base ${run.formattedBaseline}',
-                ),
-              ),
-            ],
+          SizedBox(
+            width: double.infinity,
+            child: _metricTile(
+              'REACTION TIME',
+              run.formattedRt,
+              rtColor,
+              subtitle: run.isRedLight
+                  ? 'Worst-ball: +${run.formattedScoredRt}'
+                  : null,
+            ),
           ),
         ],
       ),
@@ -933,14 +897,14 @@ class _PracticeTreeScreenState extends State<PracticeTreeScreen> {
                     title: Text(
                       run.isRedLight
                           ? 'RT ${run.formattedRt}  •  Scored +${run.formattedScoredRt}'
-                          : 'RT ${run.formattedRt}  •  Trigger ${run.formattedTriggerRt}',
+                          : 'RT ${run.formattedRt}',
                       style: const TextStyle(
                         color: Colors.white,
                         fontWeight: FontWeight.w800,
                       ),
                     ),
                     subtitle: Text(
-                      'Dial-in ${run.formattedDialIn}  •  Trigger ${run.formattedTriggerRt}',
+                      'Dial-in ${run.formattedDialIn}',
                       style: const TextStyle(color: Colors.white60),
                     ),
                   ),
