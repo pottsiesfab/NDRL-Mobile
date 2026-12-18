@@ -23,6 +23,7 @@ import 'my_tech_cards_screen.dart';
 import 'news_screen.dart';
 import 'notification_settings_screen.dart';
 import 'officials_dashboard_screen.dart';
+import 'pit_tools/pit_tools_hub_screen.dart';
 import 'rules_screen.dart';
 import 'season_points_screen.dart';
 import 'sponsors_screen.dart';
@@ -282,6 +283,8 @@ class _NdrlAppShellState extends State<NdrlAppShell> {
       MaterialPageRoute<void>(
         builder: (_) => title == 'Practice Tree'
             ? PracticeTreeScreen(authService: widget.authService)
+            : title == 'Pit Tools & Logbook'
+            ? NdrlPitToolsHubScreen(authService: widget.authService)
             : title == 'My Tech Cards'
             ? NdrlMyTechCardsScreen(authService: widget.authService)
             : title == 'Bounty Board'
@@ -716,6 +719,12 @@ class _MoreScreen extends StatelessWidget {
           description: 'Practice Sportsman & Pro lights with delay box',
           icon: Icons.traffic,
           onTap: () => onOpenFeature('Practice Tree'),
+        ),
+        _MoreLinkCard(
+          title: 'Pit Tools & Logbook',
+          description: 'HP & weather calculators, timeslip logbook and run predictor',
+          icon: Icons.calculate_outlined,
+          onTap: () => onOpenFeature('Pit Tools & Logbook'),
         ),
         _MoreLinkCard(
           title: 'Season Points',

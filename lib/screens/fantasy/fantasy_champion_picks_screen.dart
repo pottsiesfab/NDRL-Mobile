@@ -490,6 +490,7 @@ class _NdrlFantasyChampionPicksScreenState
             DropdownButtonFormField<int>(
               key: ValueKey(_selectedContestId),
               initialValue: _selectedContestId,
+              isExpanded: true,
               dropdownColor: _panel,
               style: const TextStyle(color: Colors.white),
               decoration: InputDecoration(

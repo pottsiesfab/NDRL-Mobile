@@ -7,6 +7,7 @@ import 'profile_screen.dart';
 import 'my_tech_cards_screen.dart';
 import 'bounty_board_screen.dart';
 import 'my_racing_stats_screen.dart';
+import 'pit_tools/pit_tools_hub_screen.dart';
 import 'practice_tree_screen.dart';
 
 /// Account entry point: sign in when logged out; show a simple account
@@ -584,6 +585,17 @@ class _NdrlAccountScreenState extends State<NdrlAccountScreen> {
             onTap: () => Navigator.of(context).push(
               MaterialPageRoute<void>(
                 builder: (_) => PracticeTreeScreen(authService: auth),
+              ),
+            ),
+          ),
+
+          _garageTile(
+            icon: Icons.calculate_outlined,
+            title: 'Pit Tools & Logbook',
+            subtitle: 'HP/weather calculators, timeslip logbook & run predictor',
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => NdrlPitToolsHubScreen(authService: auth),
               ),
             ),
           ),
