@@ -2,8 +2,11 @@ import 'package:flutter/material.dart';
 
 import '../../widgets/sponsor_ad_widget.dart';
 
+import '../../models/champion_picks_models.dart';
+import '../../services/champion_picks_service.dart';
 import '../../services/fantasy_service.dart';
 import '../../services/auth_service.dart';
+import 'fantasy_champion_picks_screen.dart';
 import 'fantasy_my_team_screen.dart';
 import 'fantasy_driver_research_screen.dart';
 import 'fantasy_roster_screen.dart';
@@ -26,7 +29,9 @@ class NdrlFantasyHubScreen extends StatefulWidget {
 
 class _NdrlFantasyHubScreenState extends State<NdrlFantasyHubScreen> {
   final _service = NdrlFantasyService();
+  final _championPicksService = NdrlChampionPicksService();
   List<FantasySeason> _seasons = [];
+  ChampionContest? _activeChampionContest;
   int? _selectedSeasonId;
   bool _loading = true;
   String? _error;
@@ -38,6 +43,21 @@ class _NdrlFantasyHubScreenState extends State<NdrlFantasyHubScreen> {
   void initState() {
     super.initState();
     _loadSeasons();
+    _loadChampionContestSummary();
+  }
+
+  Future<void> _loadChampionContestSummary() async {
+    try {
+      final contests = await _championPicksService.contests(
+        authService: widget.authService,
+      );
+      if (!mounted) return;
+      setState(() {
+        _activeChampionContest = contests.isEmpty ? null : contests.first;
+      });
+    } catch (_) {
+      // Non-fatal: keep hub usable even if Champion Picks endpoint is unavailable.
+    }
   }
 
   Future<void> _loadSeasons() async {
@@ -117,6 +137,7 @@ class _NdrlFantasyHubScreenState extends State<NdrlFantasyHubScreen> {
   @override
   void dispose() {
     _service.dispose();
+    _championPicksService.dispose();
     super.dispose();
   }
 
@@ -153,6 +174,21 @@ class _NdrlFantasyHubScreenState extends State<NdrlFantasyHubScreen> {
   }
 
   void _openDestination(String title) {
+    if (title == 'Champion Picks') {
+      Navigator.of(context)
+          .push(
+            MaterialPageRoute<void>(
+              builder: (_) => NdrlFantasyChampionPicksScreen(
+                authService: widget.authService,
+                initialContestId: _activeChampionContest?.contestId,
+              ),
+            ),
+          )
+          .then((_) {
+            if (mounted) _loadChampionContestSummary();
+          });
+      return;
+    }
     if (title == 'Other Teams') {
       _openOtherTeams();
       return;
@@ -285,7 +321,9 @@ class _NdrlFantasyHubScreenState extends State<NdrlFantasyHubScreen> {
         ],
       ),
       body: RefreshIndicator(
-        onRefresh: _loadSeasons,
+        onRefresh: () async {
+          await Future.wait([_loadSeasons(), _loadChampionContestSummary()]);
+        },
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
@@ -441,6 +479,11 @@ class _NdrlFantasyHubScreenState extends State<NdrlFantasyHubScreen> {
               Icons.edit_note_outlined,
               enabled: _pickerAvailable,
             ),
+            _tile(
+              'Champion Picks',
+              _championPicksSubtitle(),
+              Icons.military_tech_outlined,
+            ),
             const SizedBox(height: 20),
             const Text(
               'LEAGUE & RESEARCH',
@@ -481,6 +524,25 @@ class _NdrlFantasyHubScreenState extends State<NdrlFantasyHubScreen> {
         ),
       ),
     );
+  }
+
+  String _championPicksSubtitle() {
+    final c = _activeChampionContest;
+    if (c == null) {
+      return 'Predict every class champion for the season award';
+    }
+    if (c.canSubmit) {
+      return c.hasSubmitted
+          ? '${c.name} • Submitted (editable until cutoff)'
+          : '${c.name} • Open for picks';
+    }
+    if (c.isScored) {
+      return '${c.name} • Final results & leaderboard';
+    }
+    if (c.isLocked) {
+      return '${c.name} • Locked (view picks & leaderboard)';
+    }
+    return '${c.name} • Opening soon';
   }
 
   Widget _tile(
