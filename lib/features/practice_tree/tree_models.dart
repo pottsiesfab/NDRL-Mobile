@@ -38,10 +38,21 @@ enum TreePhase {
 
 /// Configuration fetched from NDRL backend (with local defaults as fallback).
 class PracticeTreeConfig {
+  /// Default baseline offset (.460s = .160s average human RT + .300s positive delay shift).
+  static const int defaultHumanBaselineMs = 460;
+
+  /// Default max positive delay cap (.550s) — preserves the anti-top/middle-bulb ceiling.
+  static const int defaultMaxDialInMs = 550;
+
+  /// Default starting positive delay (.300s), matching the previous .000 feel out of the box.
+  static const int defaultDialInMs = 300;
+
+  /// Shift applied once when migrating legacy signed (±.250) saved dial-in prefs.
+  static const int legacyDelayShiftMs = 300;
+
   const PracticeTreeConfig({
-    this.humanBaselineMs =
-        160, // .160s average human baseline off trigger amber
-    this.maxDialInMs = 250, // ±.250s delay cap to prevent top-bulb racing
+    this.humanBaselineMs = defaultHumanBaselineMs,
+    this.maxDialInMs = defaultMaxDialInMs,
     this.redLightPenaltyMs = 50, // +.050s worst-ball base + |red light|
     this.lastTenWindowSize = 10,
   });
@@ -81,11 +92,11 @@ class PracticeTreeConfig {
     return PracticeTreeConfig(
       humanBaselineMs: parseInt(
         source['human_baseline_ms'],
-        160,
+        defaultHumanBaselineMs,
       ).clamp(0, 1000),
       maxDialInMs: parseInt(
         source['max_dial_in_ms'],
-        250,
+        defaultMaxDialInMs,
       ).clamp(0, 1000),
       redLightPenaltyMs: parseInt(
         source['red_light_penalty_ms'],
@@ -181,8 +192,8 @@ class PracticeRunResult {
   final String id;
   final TreeMode mode;
 
-  /// Dialed reaction time relative to the trigger amber after factoring in
-  /// human reaction baseline and user dial-in (+ adds, - subtracts).
+  /// Reaction time relative to the trigger amber after factoring in
+  /// baseline offset and positive user delay (0 to maxDialInMs).
   final int reactionTimeMs;
 
   /// Raw reaction time from trigger amber (last amber on Sportsman,

@@ -171,7 +171,7 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen>
             '• ${t.passCount} official passes (not rolling — every pass counts)\n'
             '• ${t.maxRedLights} red lights allowed (${t.maxRedLights + 1} red lights = instant auto-forfeit)\n'
             '• Passes save live to the server after each light (cannot reset by closing app)\n'
-            '• Your Practice Tree dial-in & staging preferences carry over automatically\n'
+            '• Your Practice Tree delay & staging preferences carry over automatically\n'
             '• Tree Mode (${t.mode.label}) & randomized drop delay are locked',
             style: const TextStyle(color: Colors.white70, height: 1.45, fontSize: 13),
           ),
@@ -1069,9 +1069,9 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen>
       return 'In progress · ${e.passesCompleted} passes run$attemptTag';
     }
     if (e.isForfeited) {
-      return 'Forfeit Pass #${e.forfeitPassNumber ?? e.passesCompleted} · ${e.greenCount}G / ${e.redLightCount}R · Dial ${e.formattedDialIn}$attemptTag';
+      return 'Forfeit Pass #${e.forfeitPassNumber ?? e.passesCompleted} · ${e.greenCount}G / ${e.redLightCount}R · Delay ${e.formattedDialIn}$attemptTag';
     }
-    return '${e.greenCount}/${e.passesCompleted} green · ${e.redLightCount} red · Dial ${e.formattedDialIn}$attemptTag';
+    return '${e.greenCount}/${e.passesCompleted} green · ${e.redLightCount} red · Delay ${e.formattedDialIn}$attemptTag';
   }
 
   Widget _rulesTab(PracticeTreeTournament t) {
@@ -1081,10 +1081,10 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen>
       ('Passes per Session', '${t.passCount} fixed passes (not rolling)'),
       ('Red Light Limit', '${t.maxRedLights} allowed (${t.maxRedLights + 1} = instant auto-forfeit)'),
       ('Worst-Ball Penalty', '+${t.formattedPenaltyBase} + |Red Light RT|'),
-      ('Max Dial-In Cap', '±${t.formattedMaxDialIn}'),
+      ('Delay Range', '.000 – ${t.formattedMaxDialIn}'),
       ('Qualifying Attempts', '${t.qualifyingAttemptsAllowed} official attempt${t.qualifyingAttemptsAllowed == 1 ? '' : 's'}'),
       ('Daily Round Window', '${t.roundDurationHours} hours per elimination round'),
-      ('Dial-In Adjustment', t.allowDialInAdjust ? 'Allowed between passes (pulled from Practice Tree)' : 'Locked at session start'),
+      ('Delay Adjustment', t.allowDialInAdjust ? 'Allowed between passes (pulled from Practice Tree)' : 'Locked at session start'),
       ('Drop Delay', t.forceRandomDropDelay ? 'Randomized (Forced ON)' : 'Racer preference'),
       ('Blind Matchups', t.blindMatchups ? 'Scores hidden until both finish or round closes' : 'Scores visible live'),
       ('Seeded Byes', t.byeRunRequired ? 'Bye run required' : 'Top seeds auto-advance on Round 1 byes'),
@@ -1217,7 +1217,7 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen>
                         ),
                       ),
                       subtitle: Text(
-                        'Dial-in ${p.formattedDialIn}',
+                        'Delay ${p.formattedDialIn}',
                         style: const TextStyle(color: Colors.white60, fontSize: 11.5),
                       ),
                       trailing: p.triggeredForfeit

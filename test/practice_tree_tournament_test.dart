@@ -21,7 +21,8 @@ class _FakeTournamentApi extends PracticeTreeApiService {
     passCount: 4,
     maxRedLights: 2,
     penaltyBaseMs: 50,
-    humanBaselineMs: 160,
+    humanBaselineMs: 460,
+    maxDialInMs: 550,
     allowDialInAdjust: true,
     forceRandomDropDelay: true,
     blindMatchups: true,
@@ -129,13 +130,13 @@ class _FakeTournamentApi extends PracticeTreeApiService {
   }
 }
 
-PracticeRunResult _makeRun(int rtMs, {int dialInMs = -15}) {
+PracticeRunResult _makeRun(int rtMs, {int dialInMs = 285}) {
   return PracticeRunResult(
     id: 'run_${DateTime.now().microsecondsSinceEpoch}',
     mode: TreeMode.sportsman,
     reactionTimeMs: rtMs,
-    rawTriggerRtMs: 160 + rtMs - dialInMs,
-    humanBaselineMs: 160,
+    rawTriggerRtMs: 460 + rtMs - dialInMs,
+    humanBaselineMs: 460,
     dialInMs: dialInMs,
     redLightPenaltyMs: 50,
     stageOrder: StageOrderPreference.stageFirst,
@@ -216,25 +217,26 @@ void main() {
     ]);
   });
 
-  test('Practice tree dial-in, stage order, and handedness persist and carry into competition engine', () async {
+  test('Practice tree delay, stage order, and handedness persist and carry into competition engine', () async {
     final practice = PracticeTreeEngine(
       competitionMode: true, // avoid live HTTP calls in unit test
       lockMode: false,
       allowDialInAdjust: true,
     );
-    practice.setDialInMs(-18);
+    expect(practice.dialInMs, 300);
+    practice.setDialInMs(282);
     practice.setStageOrder(StageOrderPreference.stageSecond);
     practice.setHandedness(TreeHandedness.leftHanded);
     await Future<void>.delayed(const Duration(milliseconds: 20));
     practice.dispose();
 
     final savedDial = await PracticeTreeEngine.loadSavedDialInMs(TreeMode.sportsman);
-    expect(savedDial, -18);
+    expect(savedDial, 282);
 
     final tournamentEngine = PracticeTreeEngine(
       initialMode: TreeMode.sportsman,
       config: const PracticeTreeConfig(
-        humanBaselineMs: 175,
+        humanBaselineMs: 475,
         redLightPenaltyMs: 75,
         lastTenWindowSize: 10,
       ),
@@ -245,10 +247,10 @@ void main() {
     );
     await tournamentEngine.restorePersistedSettings();
 
-    expect(tournamentEngine.dialInMs, -18);
+    expect(tournamentEngine.dialInMs, 282);
     expect(tournamentEngine.stageOrder, StageOrderPreference.stageSecond);
     expect(tournamentEngine.handedness, TreeHandedness.leftHanded);
-    expect(tournamentEngine.humanBaselineMs, 175);
+    expect(tournamentEngine.humanBaselineMs, 475);
     expect(tournamentEngine.redLightPenaltyMs, 75);
     expect(tournamentEngine.randomizeDropDelay, isTrue);
 
@@ -258,16 +260,18 @@ void main() {
     tournamentEngine.setRandomizeDropDelay(false);
     expect(tournamentEngine.randomizeDropDelay, isTrue);
 
-    // Dial-in adjustment remains allowed between passes
-    tournamentEngine.setDialInMs(-12);
-    expect(tournamentEngine.dialInMs, -12);
+    // Delay adjustment remains allowed between passes and never allows negative values
+    tournamentEngine.setDialInMs(288);
+    expect(tournamentEngine.dialInMs, 288);
+    tournamentEngine.setDialInMs(-25);
+    expect(tournamentEngine.dialInMs, 0);
     tournamentEngine.dispose();
   });
 
   test('TournamentSessionController persists passes, retries with same UUID on error, and auto-forfeits on 3rd red light', () async {
-    // Seed saved practice dial-in (-22ms) to verify automatic carryover
+    // Seed saved practice delay (278ms) to verify automatic carryover
     final practice = PracticeTreeEngine(competitionMode: true, allowDialInAdjust: true);
-    practice.setDialInMs(-22);
+    practice.setDialInMs(278);
     await Future<void>.delayed(const Duration(milliseconds: 20));
     practice.dispose();
 
@@ -279,18 +283,18 @@ void main() {
     );
 
     final effectiveDial = await controller.initialize();
-    expect(effectiveDial, -22);
-    expect(fakeApi.lastStartedDialInMs, -22);
+    expect(effectiveDial, 278);
+    expect(fakeApi.lastStartedDialInMs, 278);
     expect(controller.canLaunchNextPass, isTrue);
 
     // Pass 1: green (.015)
-    expect(await controller.recordRun(_makeRun(15, dialInMs: -22)), isTrue);
+    expect(await controller.recordRun(_makeRun(15, dialInMs: 278)), isTrue);
     expect(controller.passesCompleted, 1);
     expect(controller.redLightCount, 0);
 
     // Pass 2: red (-.004) with simulated network drop -> must lock launch until retried with same UUID
     fakeApi.shouldFailNextPass = true;
-    expect(await controller.recordRun(_makeRun(-4, dialInMs: -20)), isFalse);
+    expect(await controller.recordRun(_makeRun(-4, dialInMs: 280)), isFalse);
     expect(controller.hasPendingPass, isTrue);
     expect(controller.canLaunchNextPass, isFalse);
     final pendingUuid = controller.pendingPass!.clientPassUuid;
@@ -303,13 +307,13 @@ void main() {
     expect(controller.redLightCount, 1);
 
     // Pass 3: 2nd red (-.002) -> triggers final red light warning
-    expect(await controller.recordRun(_makeRun(-2, dialInMs: -18)), isTrue);
+    expect(await controller.recordRun(_makeRun(-2, dialInMs: 282)), isTrue);
     expect(controller.redLightCount, 2);
     expect(controller.isOnFinalRedLightWarning, isTrue);
     expect(controller.isFinished, isFalse);
 
     // Pass 4: 3rd red (-.005) -> immediate auto-forfeit
-    expect(await controller.recordRun(_makeRun(-5, dialInMs: -18)), isTrue);
+    expect(await controller.recordRun(_makeRun(-5, dialInMs: 282)), isTrue);
     expect(controller.isFinished, isTrue);
     expect(controller.isForfeited, isTrue);
     expect(controller.triggeredForfeit, isTrue);
@@ -372,27 +376,56 @@ void main() {
     expect(entry.status, 'completed');
   });
 
-  test('PracticeTreeConfig and PracticeTreeEngine enforce DB max_dial_in_ms cap', () async {
+  test('PracticeTreeConfig and PracticeTreeEngine enforce positive-only delay cap (0..max_dial_in_ms)', () async {
     final defaultCfg = PracticeTreeConfig.fromJson(const <String, dynamic>{});
-    expect(defaultCfg.maxDialInMs, 250);
+    expect(defaultCfg.humanBaselineMs, 460);
+    expect(defaultCfg.maxDialInMs, 550);
 
     final customCfg = PracticeTreeConfig.fromJson(const <String, dynamic>{
-      'human_baseline_ms': 160,
-      'max_dial_in_ms': 180,
+      'human_baseline_ms': 460,
+      'max_dial_in_ms': 480,
       'red_light_penalty_ms': 50,
     });
-    expect(customCfg.maxDialInMs, 180);
+    expect(customCfg.maxDialInMs, 480);
 
     final engine = PracticeTreeEngine(
       config: customCfg,
       competitionMode: true,
       allowDialInAdjust: true,
     );
-    engine.setDialInMs(420);
-    expect(engine.dialInMs, 180);
+    expect(engine.dialInMs, 300);
+    engine.setDialInMs(620);
+    expect(engine.dialInMs, 480);
     engine.setDialInMs(-350);
-    expect(engine.dialInMs, -180);
+    expect(engine.dialInMs, 0);
     engine.dispose();
+  });
+
+  test('Legacy signed saved dial-in values auto-migrate once by +300ms and never stay negative', () async {
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      'ndrl_dev_practice_tree_sportsman_dial_ms': -40,
+      'ndrl_dev_practice_tree_pro_dial_ms': 25,
+    });
+
+    final migratedSportsman =
+        await PracticeTreeEngine.loadSavedDialInMs(TreeMode.sportsman);
+    final migratedPro =
+        await PracticeTreeEngine.loadSavedDialInMs(TreeMode.pro);
+    expect(migratedSportsman, 260);
+    expect(migratedPro, 325);
+
+    // Subsequent loads must NOT shift a second time
+    final secondLoad =
+        await PracticeTreeEngine.loadSavedDialInMs(TreeMode.sportsman);
+    expect(secondLoad, 260);
+
+    // Extreme legacy negative value clamps cleanly to 0 (never negative)
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      'ndrl_dev_practice_tree_sportsman_dial_ms': -350,
+    });
+    final clampedLegacy =
+        await PracticeTreeEngine.loadSavedDialInMs(TreeMode.sportsman);
+    expect(clampedLegacy, 0);
   });
 
   test('PracticeTreeTournament, TournamentSession, and TournamentMatch parse play styles and Match Play scores', () {

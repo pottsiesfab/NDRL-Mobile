@@ -20,7 +20,7 @@ class PracticeTreeEngine extends ChangeNotifier {
     StageOrderPreference initialStageOrder = StageOrderPreference.stageFirst,
     TreeHandedness initialHandedness = TreeHandedness.rightHanded,
     this._config = const PracticeTreeConfig(),
-    int initialDialInMs = 0,
+    int initialDialInMs = PracticeTreeConfig.defaultDialInMs,
     int? overrideInitialDialInMs,
     bool randomizeDropDelay = true,
     bool competitionMode = false,
@@ -35,9 +35,9 @@ class PracticeTreeEngine extends ChangeNotifier {
         _stageOrder = initialStageOrder,
         _handedness = initialHandedness,
         _sportsmanDialInMs = (overrideInitialDialInMs ?? initialDialInMs)
-            .clamp(-_config.maxDialInMs, _config.maxDialInMs),
+            .clamp(0, _config.maxDialInMs),
         _proDialInMs = (overrideInitialDialInMs ?? initialDialInMs)
-            .clamp(-_config.maxDialInMs, _config.maxDialInMs),
+            .clamp(0, _config.maxDialInMs),
         _preserveExplicitDialIn = overrideInitialDialInMs != null,
         _randomizeDropDelay = forceRandomizeDropDelay || randomizeDropDelay,
         _competitionMode = competitionMode,
@@ -63,25 +63,72 @@ class PracticeTreeEngine extends ChangeNotifier {
   static String get _envPrefix => 'ndrl_${AppConfig.environment}_practice_tree_';
   static String get _sportsmanDialKey => '${_envPrefix}sportsman_dial_ms';
   static String get _proDialKey => '${_envPrefix}pro_dial_ms';
+  static String get positiveDelayMigratedKey =>
+      '${_envPrefix}positive_delay_v1_migrated';
   static String get _stageOrderKey => '${_envPrefix}stage_order';
   static String get _handednessKey => '${_envPrefix}handedness';
   static String get _configCacheKey => '${_envPrefix}config_json';
 
-  /// Reads the saved Practice Tree dial-in (delay adjustment) for [mode]
-  /// so tournament sessions automatically pull over the user's practice settings.
-  static Future<int> loadSavedDialInMs(TreeMode mode, {int maxDialInMs = 250}) async {
+  /// One-time migration shifting legacy signed (±.250) saved delays by +.300
+  /// so existing racers keep the exact same tree feel on the positive-only scale.
+  static Future<void> _migrateLegacyDialInsIfNeeded(
+    SharedPreferences prefs, {
+    int maxDialInMs = PracticeTreeConfig.defaultMaxDialInMs,
+  }) async {
+    if (prefs.getBool(positiveDelayMigratedKey) == true) return;
+
+    final savedS = prefs.getInt(_sportsmanDialKey);
+    if (savedS != null) {
+      final shifted =
+          (savedS + PracticeTreeConfig.legacyDelayShiftMs).clamp(0, maxDialInMs);
+      await prefs.setInt(_sportsmanDialKey, shifted);
+    }
+
+    final savedP = prefs.getInt(_proDialKey);
+    if (savedP != null) {
+      final shifted =
+          (savedP + PracticeTreeConfig.legacyDelayShiftMs).clamp(0, maxDialInMs);
+      await prefs.setInt(_proDialKey, shifted);
+    }
+
+    // Clear stale pre-migration cached config (160/250) so updated defaults apply immediately.
+    final cachedConfigRaw = prefs.getString(_configCacheKey);
+    if (cachedConfigRaw != null && cachedConfigRaw.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(cachedConfigRaw);
+        if (decoded is Map<String, dynamic>) {
+          final parsed = PracticeTreeConfig.fromJson(decoded);
+          if (parsed.humanBaselineMs <= 160 && parsed.maxDialInMs <= 250) {
+            await prefs.remove(_configCacheKey);
+          }
+        }
+      } on Exception {
+        // Ignore malformed cache.
+      }
+    }
+
+    await prefs.setBool(positiveDelayMigratedKey, true);
+  }
+
+  /// Reads the saved positive Practice Tree delay for [mode]
+  /// so tournament and H2H sessions automatically pull over the user's practice settings.
+  static Future<int> loadSavedDialInMs(
+    TreeMode mode, {
+    int maxDialInMs = PracticeTreeConfig.defaultMaxDialInMs,
+  }) async {
     try {
       final prefs = await SharedPreferences.getInstance();
+      await _migrateLegacyDialInsIfNeeded(prefs, maxDialInMs: maxDialInMs);
       final key =
           mode == TreeMode.sportsman ? _sportsmanDialKey : _proDialKey;
       final saved = prefs.getInt(key);
       if (saved != null) {
-        return saved.clamp(-maxDialInMs, maxDialInMs);
+        return saved.clamp(0, maxDialInMs);
       }
     } on Exception {
-      // Fallback to 0 if storage is unavailable.
+      // Fallback to default positive delay if storage is unavailable.
     }
-    return 0;
+    return PracticeTreeConfig.defaultDialInMs.clamp(0, maxDialInMs);
   }
 
   final AuthService? _authService;
@@ -234,6 +281,10 @@ class PracticeTreeEngine extends ChangeNotifier {
   Future<void> restorePersistedSettings() async {
     try {
       final prefs = await SharedPreferences.getInstance();
+      await _migrateLegacyDialInsIfNeeded(
+        prefs,
+        maxDialInMs: _config.maxDialInMs,
+      );
       final savedSportsman = prefs.getInt(_sportsmanDialKey);
       final savedPro = prefs.getInt(_proDialKey);
       final savedStageOrder = prefs.getString(_stageOrderKey);
@@ -241,17 +292,27 @@ class PracticeTreeEngine extends ChangeNotifier {
       final cachedConfigRaw = prefs.getString(_configCacheKey);
 
       var changed = false;
+      if (!_competitionMode &&
+          !_configSyncedFromServer &&
+          cachedConfigRaw != null &&
+          cachedConfigRaw.isNotEmpty) {
+        final decoded = jsonDecode(cachedConfigRaw);
+        if (decoded is Map<String, dynamic>) {
+          _config = PracticeTreeConfig.fromJson(decoded);
+          changed = true;
+        }
+      }
       if (!_preserveExplicitDialIn) {
         final limit = _config.maxDialInMs;
         if (savedSportsman != null) {
-          final clamped = savedSportsman.clamp(-limit, limit);
+          final clamped = savedSportsman.clamp(0, limit);
           if (_sportsmanDialInMs != clamped) {
             _sportsmanDialInMs = clamped;
             changed = true;
           }
         }
         if (savedPro != null) {
-          final clamped = savedPro.clamp(-limit, limit);
+          final clamped = savedPro.clamp(0, limit);
           if (_proDialInMs != clamped) {
             _proDialInMs = clamped;
             changed = true;
@@ -276,16 +337,6 @@ class PracticeTreeEngine extends ChangeNotifier {
           changed = true;
         }
       }
-      if (!_competitionMode &&
-          !_configSyncedFromServer &&
-          cachedConfigRaw != null &&
-          cachedConfigRaw.isNotEmpty) {
-        final decoded = jsonDecode(cachedConfigRaw);
-        if (decoded is Map<String, dynamic>) {
-          _config = PracticeTreeConfig.fromJson(decoded);
-          changed = true;
-        }
-      }
 
       if (changed) {
         notifyListeners();
@@ -298,6 +349,7 @@ class PracticeTreeEngine extends ChangeNotifier {
   Future<void> _persistDialIns() async {
     try {
       final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(positiveDelayMigratedKey, true);
       await prefs.setInt(_sportsmanDialKey, _sportsmanDialInMs);
       await prefs.setInt(_proDialKey, _proDialInMs);
     } on Exception {
@@ -371,6 +423,7 @@ class PracticeTreeEngine extends ChangeNotifier {
   void applyServerConfig(PracticeTreeConfig newConfig) {
     _config = newConfig;
     _configSyncedFromServer = true;
+    _clampDialInsToConfig();
     unawaited(_cacheConfig(newConfig));
     notifyListeners();
   }
@@ -552,8 +605,8 @@ class PracticeTreeEngine extends ChangeNotifier {
 
   void _clampDialInsToConfig() {
     final limit = _config.maxDialInMs;
-    final clampedS = _sportsmanDialInMs.clamp(-limit, limit);
-    final clampedP = _proDialInMs.clamp(-limit, limit);
+    final clampedS = _sportsmanDialInMs.clamp(0, limit);
+    final clampedP = _proDialInMs.clamp(0, limit);
     if (clampedS != _sportsmanDialInMs || clampedP != _proDialInMs) {
       _sportsmanDialInMs = clampedS;
       _proDialInMs = clampedP;
@@ -564,7 +617,7 @@ class PracticeTreeEngine extends ChangeNotifier {
   void setDialInMs(int ms) {
     if (!_allowDialInAdjust) return;
     final limit = _config.maxDialInMs;
-    final clamped = ms.clamp(-limit, limit);
+    final clamped = ms.clamp(0, limit);
     if (_mode == TreeMode.sportsman) {
       if (_sportsmanDialInMs == clamped) return;
       _sportsmanDialInMs = clamped;

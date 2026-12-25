@@ -662,7 +662,7 @@ class _TournamentRunScreenState extends State<TournamentRunScreen> {
                     Row(
                       children: [
                         Text(
-                          'DIAL-IN (MAX ±${t.formattedMaxDialIn})',
+                          'DELAY (.000 – ${t.formattedMaxDialIn})',
                           style: const TextStyle(
                             color: _gold,
                             fontSize: 11.5,
@@ -676,7 +676,7 @@ class _TournamentRunScreenState extends State<TournamentRunScreen> {
                     Text(
                       t.allowDialInAdjust
                           ? 'Adjustable between passes · Drop delay randomized'
-                          : 'Dial-in locked for this tournament',
+                          : 'Delay locked for this tournament',
                       style: const TextStyle(color: Colors.white60, fontSize: 11.5),
                     ),
                   ],
@@ -700,13 +700,13 @@ class _TournamentRunScreenState extends State<TournamentRunScreen> {
               children: [
                 _stepButton(
                   '-.010',
-                  (canAdjust && engine.dialInMs > -t.maxDialInMs)
+                  (canAdjust && engine.dialInMs > 0)
                       ? () => engine.setDialInMs(engine.dialInMs - 10)
                       : null,
                 ),
                 _stepButton(
                   '-.001',
-                  (canAdjust && engine.dialInMs > -t.maxDialInMs)
+                  (canAdjust && engine.dialInMs > 0)
                       ? () => engine.setDialInMs(engine.dialInMs - 1)
                       : null,
                 ),
@@ -972,7 +972,7 @@ class _TournamentRunScreenState extends State<TournamentRunScreen> {
                   ),
                 ),
                 subtitle: Text(
-                  'Dial-in ${p.formattedDialIn}',
+                  'Delay ${p.formattedDialIn}',
                   style: const TextStyle(color: Colors.white60, fontSize: 12),
                 ),
                 trailing: const Icon(

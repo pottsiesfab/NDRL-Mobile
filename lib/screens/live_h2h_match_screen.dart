@@ -55,7 +55,7 @@ class _LiveH2hMatchScreenState extends State<LiveH2hMatchScreen>
 
   LiveRoomSnapshot? _room;
   PracticeTreeConfig _config = const PracticeTreeConfig();
-  int _dialInMs = 0;
+  int _dialInMs = PracticeTreeConfig.defaultDialInMs;
   TreeHandedness _handedness = TreeHandedness.rightHanded;
 
   // Local tree execution state
@@ -123,7 +123,7 @@ class _LiveH2hMatchScreenState extends State<LiveH2hMatchScreen>
 
   Future<void> _saveDialIn(int newDialMs) async {
     final limit = _effectiveMaxDialInMs;
-    final clamped = newDialMs.clamp(-limit, limit);
+    final clamped = newDialMs.clamp(0, limit);
     setState(() => _dialInMs = clamped);
     try {
       final mode = _room?.treeMode ?? TreeMode.sportsman;
@@ -132,6 +132,7 @@ class _LiveH2hMatchScreenState extends State<LiveH2hMatchScreen>
       final key = mode == TreeMode.sportsman
           ? '${prefix}sportsman_dial_ms'
           : '${prefix}pro_dial_ms';
+      await prefs.setBool(PracticeTreeEngine.positiveDelayMigratedKey, true);
       await prefs.setInt(key, clamped);
     } catch (_) {
       // Ignore storage errors.
@@ -1375,7 +1376,7 @@ class _LiveH2hMatchScreenState extends State<LiveH2hMatchScreen>
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'DIAL-IN (MAX ±${PracticeRunResult.formatDragSeconds(limit)})',
+                'DELAY (.000 – ${PracticeRunResult.formatDragSeconds(limit)})',
                 style: const TextStyle(
                   color: _gold,
                   fontSize: 10,
@@ -1394,9 +1395,9 @@ class _LiveH2hMatchScreenState extends State<LiveH2hMatchScreen>
             ],
           ),
           const Spacer(),
-          _dialStepBtn('-10', -10, enabled && _dialInMs > -limit),
+          _dialStepBtn('-10', -10, enabled && _dialInMs > 0),
           const SizedBox(width: 6),
-          _dialStepBtn('-1', -1, enabled && _dialInMs > -limit),
+          _dialStepBtn('-1', -1, enabled && _dialInMs > 0),
           const SizedBox(width: 6),
           _dialStepBtn('+1', 1, enabled && _dialInMs < limit),
           const SizedBox(width: 6),

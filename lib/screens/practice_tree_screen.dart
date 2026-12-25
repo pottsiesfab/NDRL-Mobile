@@ -429,7 +429,7 @@ class _PracticeTreeScreenState extends State<PracticeTreeScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'DIAL-IN (MAX ±${_engine.formattedMaxDialIn})',
+                      'DELAY (.000 – ${_engine.formattedMaxDialIn})',
                       style: const TextStyle(
                         color: _gold,
                         fontSize: 12,
@@ -439,7 +439,7 @@ class _PracticeTreeScreenState extends State<PracticeTreeScreen> {
                     ),
                     const SizedBox(height: 2),
                     const Text(
-                      '+ adds time (if too fast) · - removes time (if too slow)',
+                      '+ adds delay (if too fast) · - removes delay (if too slow)',
                       style: TextStyle(
                         color: Colors.white70,
                         fontSize: 12,
@@ -464,13 +464,13 @@ class _PracticeTreeScreenState extends State<PracticeTreeScreen> {
             children: [
               _stepButton(
                 '-.010',
-                _engine.dialInMs > -_engine.maxDialInMs
+                _engine.dialInMs > 0
                     ? () => _engine.setDialInMs(_engine.dialInMs - 10)
                     : null,
               ),
               _stepButton(
                 '-.001',
-                _engine.dialInMs > -_engine.maxDialInMs
+                _engine.dialInMs > 0
                     ? () => _engine.setDialInMs(_engine.dialInMs - 1)
                     : null,
               ),
@@ -627,7 +627,7 @@ class _PracticeTreeScreenState extends State<PracticeTreeScreen> {
               ),
               const Spacer(),
               Text(
-                'Dial-in: ${run.formattedDialIn}',
+                'Delay: ${run.formattedDialIn}',
                 style: const TextStyle(color: Colors.white70, fontSize: 12),
               ),
             ],
@@ -1182,7 +1182,7 @@ class _PracticeTreeScreenState extends State<PracticeTreeScreen> {
                       ),
                     ),
                     subtitle: Text(
-                      'Dial-in ${run.formattedDialIn}',
+                      'Delay ${run.formattedDialIn}',
                       style: const TextStyle(color: Colors.white60),
                     ),
                   ),

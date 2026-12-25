@@ -13,7 +13,7 @@ class PracticeTreeLeaderboardScreen extends StatefulWidget {
     this.initialMode = TreeMode.sportsman,
     this.currentUserLastTenSummary,
     this.canSubmitCurrentLastTen = false,
-    this.currentDialInMs = 0,
+    this.currentDialInMs = PracticeTreeConfig.defaultDialInMs,
     this.currentModeRuns = const <PracticeRunResult>[],
   });
 
@@ -237,7 +237,7 @@ class _PracticeTreeLeaderboardScreenState
           ),
         ),
         subtitle: Text(
-          '${entry.greenCount}/${entry.sampleSize} green · ${entry.redLightCount} red · Dial ${entry.formattedDialIn}',
+          '${entry.greenCount}/${entry.sampleSize} green · ${entry.redLightCount} red · Delay ${entry.formattedDialIn}',
           style: const TextStyle(color: Colors.white60, fontSize: 12),
         ),
         trailing: Text(

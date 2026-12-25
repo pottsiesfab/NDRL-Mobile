@@ -131,7 +131,7 @@ class TournamentSessionController extends ChangeNotifier {
                 _tournament.mode,
                 maxDialInMs: _tournament.maxDialInMs,
               ))
-          .clamp(-_tournament.maxDialInMs, _tournament.maxDialInMs);
+          .clamp(0, _tournament.maxDialInMs);
 
       final response = await _api.startTournamentSession(
         tournamentId: _tournament.tournamentId,
@@ -152,7 +152,7 @@ class TournamentSessionController extends ChangeNotifier {
 
       final effectiveDial =
           (response.resumed ? response.session.lastDialInMs : startingDial)
-              .clamp(-_tournament.maxDialInMs, _tournament.maxDialInMs);
+              .clamp(0, _tournament.maxDialInMs);
       return effectiveDial;
     } on PracticeTreeApiException catch (e) {
       _error = e.message;

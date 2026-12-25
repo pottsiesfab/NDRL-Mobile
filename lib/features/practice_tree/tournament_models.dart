@@ -152,8 +152,8 @@ class PracticeTreeTournament {
     this.scoringStyle = TournamentScoringStyle.avg,
     this.maxRedLights = 2,
     this.penaltyBaseMs = 50,
-    this.humanBaselineMs = 160,
-    this.maxDialInMs = 250,
+    this.humanBaselineMs = PracticeTreeConfig.defaultHumanBaselineMs,
+    this.maxDialInMs = PracticeTreeConfig.defaultMaxDialInMs,
     this.qualifyingAttemptsAllowed = 1,
     this.roundDurationHours = 24,
     this.roundCutoffTimeUtc,
@@ -256,8 +256,14 @@ class PracticeTreeTournament {
       scoringStyle: TournamentScoringStyle.fromApi(json['scoring_style']),
       maxRedLights: _parseInt(json['max_red_lights'], 2).clamp(0, 10),
       penaltyBaseMs: _parseInt(json['penalty_base_ms'], 50).clamp(0, 2000),
-      humanBaselineMs: _parseInt(json['human_baseline_ms'], 160).clamp(0, 1000),
-      maxDialInMs: _parseInt(json['max_dial_in_ms'], 250).clamp(0, 1000),
+      humanBaselineMs: _parseInt(
+        json['human_baseline_ms'],
+        PracticeTreeConfig.defaultHumanBaselineMs,
+      ).clamp(0, 1000),
+      maxDialInMs: _parseInt(
+        json['max_dial_in_ms'],
+        PracticeTreeConfig.defaultMaxDialInMs,
+      ).clamp(0, 1000),
       qualifyingAttemptsAllowed:
           _parseInt(json['qualifying_attempts_allowed'], 1).clamp(1, 20),
       roundDurationHours:

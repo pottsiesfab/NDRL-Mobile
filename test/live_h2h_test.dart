@@ -121,7 +121,7 @@ void main() {
     expect(room.round?.winReason, 'stage_timeout');
     expect(room.round?.myOutcome, 'win');
     expect(room.seriesBestOf, 1);
-    expect(room.maxDialInMs, 250);
+    expect(room.maxDialInMs, 550);
   });
 
   test('LiveRoomSnapshot parses Best-of-N series state and max_dial_in_ms', () {
