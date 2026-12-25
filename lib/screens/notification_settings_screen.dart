@@ -351,10 +351,6 @@ class _NdrlNotificationSettingsScreenState
               ),
             ],
           ),
-          const Text(
-            'DEV TEST Â· NOT LIVE RACE NOTIFICATIONS',
-            style: TextStyle(color: _gold, fontSize: 11),
-          ),
           const SizedBox(height: 16),
           PushPermissionBanner(deviceService: widget.deviceService),
           Card(

@@ -199,7 +199,7 @@ class _NdrlSeasonPointsScreenState extends State<NdrlSeasonPointsScreen> {
 
   String _message(Object error) {
     if (error is StateError) return error.message.toString();
-    return 'Unable to load standings from NDRL DEV. Check your connection and retry.';
+    return 'Unable to load standings from NDRL server. Check your connection and retry.';
   }
 
   void _openDriver(Map<String, dynamic> driver) {
@@ -242,7 +242,7 @@ class _NdrlSeasonPointsScreenState extends State<NdrlSeasonPointsScreen> {
             ),
             const SizedBox(height: 6),
             const Text(
-              'Official NDRL season points · DEV',
+              'Official NDRL season points',
               style: TextStyle(color: Colors.white60),
             ),
             const SizedBox(height: 20),
