@@ -34,10 +34,10 @@ class PracticeTreeEngine extends ChangeNotifier {
         _mode = initialMode,
         _stageOrder = initialStageOrder,
         _handedness = initialHandedness,
-        _sportsmanDialInMs =
-            (overrideInitialDialInMs ?? initialDialInMs).clamp(-1000, 1000),
-        _proDialInMs =
-            (overrideInitialDialInMs ?? initialDialInMs).clamp(-1000, 1000),
+        _sportsmanDialInMs = (overrideInitialDialInMs ?? initialDialInMs)
+            .clamp(-_config.maxDialInMs, _config.maxDialInMs),
+        _proDialInMs = (overrideInitialDialInMs ?? initialDialInMs)
+            .clamp(-_config.maxDialInMs, _config.maxDialInMs),
         _preserveExplicitDialIn = overrideInitialDialInMs != null,
         _randomizeDropDelay = forceRandomizeDropDelay || randomizeDropDelay,
         _competitionMode = competitionMode,
@@ -69,14 +69,14 @@ class PracticeTreeEngine extends ChangeNotifier {
 
   /// Reads the saved Practice Tree dial-in (delay adjustment) for [mode]
   /// so tournament sessions automatically pull over the user's practice settings.
-  static Future<int> loadSavedDialInMs(TreeMode mode) async {
+  static Future<int> loadSavedDialInMs(TreeMode mode, {int maxDialInMs = 250}) async {
     try {
       final prefs = await SharedPreferences.getInstance();
       final key =
           mode == TreeMode.sportsman ? _sportsmanDialKey : _proDialKey;
       final saved = prefs.getInt(key);
       if (saved != null) {
-        return saved.clamp(-1000, 1000);
+        return saved.clamp(-maxDialInMs, maxDialInMs);
       }
     } on Exception {
       // Fallback to 0 if storage is unavailable.
@@ -167,6 +167,9 @@ class PracticeTreeEngine extends ChangeNotifier {
   int get humanBaselineMs => _config.humanBaselineMs;
   String get formattedHumanBaseline => _config.formattedHumanBaseline;
 
+  int get maxDialInMs => _config.maxDialInMs;
+  String get formattedMaxDialIn => _config.formattedMaxDialIn;
+
   int get redLightPenaltyMs => _config.redLightPenaltyMs;
   String get formattedRedLightPenalty => _config.formattedRedLightPenalty;
 
@@ -239,15 +242,16 @@ class PracticeTreeEngine extends ChangeNotifier {
 
       var changed = false;
       if (!_preserveExplicitDialIn) {
+        final limit = _config.maxDialInMs;
         if (savedSportsman != null) {
-          final clamped = savedSportsman.clamp(-1000, 1000);
+          final clamped = savedSportsman.clamp(-limit, limit);
           if (_sportsmanDialInMs != clamped) {
             _sportsmanDialInMs = clamped;
             changed = true;
           }
         }
         if (savedPro != null) {
-          final clamped = savedPro.clamp(-1000, 1000);
+          final clamped = savedPro.clamp(-limit, limit);
           if (_proDialInMs != clamped) {
             _proDialInMs = clamped;
             changed = true;
@@ -328,6 +332,7 @@ class PracticeTreeEngine extends ChangeNotifier {
         final parsed = await _api.fetchConfig();
         _config = parsed;
         _configSyncedFromServer = true;
+        _clampDialInsToConfig();
         await _cacheConfig(parsed);
         notifyListeners();
         return;
@@ -355,6 +360,7 @@ class PracticeTreeEngine extends ChangeNotifier {
       final parsed = PracticeTreeConfig.fromJson(decoded);
       _config = parsed;
       _configSyncedFromServer = true;
+      _clampDialInsToConfig();
       await _cacheConfig(parsed);
       notifyListeners();
     } on Exception {
@@ -544,9 +550,21 @@ class PracticeTreeEngine extends ChangeNotifier {
     notifyListeners();
   }
 
+  void _clampDialInsToConfig() {
+    final limit = _config.maxDialInMs;
+    final clampedS = _sportsmanDialInMs.clamp(-limit, limit);
+    final clampedP = _proDialInMs.clamp(-limit, limit);
+    if (clampedS != _sportsmanDialInMs || clampedP != _proDialInMs) {
+      _sportsmanDialInMs = clampedS;
+      _proDialInMs = clampedP;
+      unawaited(_persistDialIns());
+    }
+  }
+
   void setDialInMs(int ms) {
     if (!_allowDialInAdjust) return;
-    final clamped = ms.clamp(-1000, 1000);
+    final limit = _config.maxDialInMs;
+    final clamped = ms.clamp(-limit, limit);
     if (_mode == TreeMode.sportsman) {
       if (_sportsmanDialInMs == clamped) return;
       _sportsmanDialInMs = clamped;

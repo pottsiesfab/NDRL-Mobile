@@ -1,5 +1,36 @@
 import 'tree_models.dart';
 
+enum TournamentScoringStyle {
+  avg,
+  bestOfN,
+  consistency,
+  matchPlay;
+
+  static TournamentScoringStyle fromApi(Object? raw) {
+    final v = raw?.toString().trim().toLowerCase() ?? '';
+    return switch (v) {
+      'best_of_n' => TournamentScoringStyle.bestOfN,
+      'consistency' => TournamentScoringStyle.consistency,
+      'match_play' => TournamentScoringStyle.matchPlay,
+      _ => TournamentScoringStyle.avg,
+    };
+  }
+
+  String get label => switch (this) {
+        TournamentScoringStyle.avg => 'Average of N',
+        TournamentScoringStyle.bestOfN => 'Best Light of N',
+        TournamentScoringStyle.consistency => 'Tightest Spread',
+        TournamentScoringStyle.matchPlay => 'Match Play (Pass vs Pass)',
+      };
+
+  String get shortLabel => switch (this) {
+        TournamentScoringStyle.avg => 'AVG',
+        TournamentScoringStyle.bestOfN => 'BEST LIGHT',
+        TournamentScoringStyle.consistency => 'SPREAD',
+        TournamentScoringStyle.matchPlay => 'MATCH PLAY',
+      };
+}
+
 enum TournamentStatus {
   draft,
   open,
@@ -118,9 +149,11 @@ class PracticeTreeTournament {
     this.description,
     required this.mode,
     this.passCount = 10,
+    this.scoringStyle = TournamentScoringStyle.avg,
     this.maxRedLights = 2,
     this.penaltyBaseMs = 50,
     this.humanBaselineMs = 160,
+    this.maxDialInMs = 250,
     this.qualifyingAttemptsAllowed = 1,
     this.roundDurationHours = 24,
     this.roundCutoffTimeUtc,
@@ -154,9 +187,11 @@ class PracticeTreeTournament {
   final String? description;
   final TreeMode mode;
   final int passCount;
+  final TournamentScoringStyle scoringStyle;
   final int maxRedLights;
   final int penaltyBaseMs;
   final int humanBaselineMs;
+  final int maxDialInMs;
   final int qualifyingAttemptsAllowed;
   final int roundDurationHours;
   final String? roundCutoffTimeUtc;
@@ -188,6 +223,8 @@ class PracticeTreeTournament {
       PracticeRunResult.formatDragSeconds(penaltyBaseMs);
   String get formattedHumanBaseline =>
       PracticeRunResult.formatDragSeconds(humanBaselineMs);
+  String get formattedMaxDialIn =>
+      PracticeRunResult.formatDragSeconds(maxDialInMs);
 
   DateTime? get currentDeadlineUtc {
     if (status == TournamentStatus.open) {
@@ -201,6 +238,7 @@ class PracticeTreeTournament {
 
   PracticeTreeConfig toTreeConfig() => PracticeTreeConfig(
         humanBaselineMs: humanBaselineMs,
+        maxDialInMs: maxDialInMs,
         redLightPenaltyMs: penaltyBaseMs,
         lastTenWindowSize: passCount,
       );
@@ -215,9 +253,11 @@ class PracticeTreeTournament {
       description: json['description']?.toString(),
       mode: mode,
       passCount: _parseInt(json['pass_count'], 10).clamp(1, 30),
+      scoringStyle: TournamentScoringStyle.fromApi(json['scoring_style']),
       maxRedLights: _parseInt(json['max_red_lights'], 2).clamp(0, 10),
       penaltyBaseMs: _parseInt(json['penalty_base_ms'], 50).clamp(0, 2000),
       humanBaselineMs: _parseInt(json['human_baseline_ms'], 160).clamp(0, 1000),
+      maxDialInMs: _parseInt(json['max_dial_in_ms'], 250).clamp(0, 1000),
       qualifyingAttemptsAllowed:
           _parseInt(json['qualifying_attempts_allowed'], 1).clamp(1, 20),
       roundDurationHours:
@@ -277,6 +317,7 @@ class TournamentSession {
     this.totalScoredMs = 0,
     this.avgScoredMs,
     this.bestGreenMs,
+    this.spreadMs,
     this.status = 'in_progress',
     this.startedAt,
     this.completedAt,
@@ -300,6 +341,7 @@ class TournamentSession {
   final int totalScoredMs;
   final double? avgScoredMs;
   final int? bestGreenMs;
+  final int? spreadMs;
   final String status; // 'in_progress' | 'completed' | 'forfeited' | 'dns'
   final String? startedAt;
   final String? completedAt;
@@ -321,6 +363,9 @@ class TournamentSession {
   String get formattedBestGreen => bestGreenMs == null
       ? '--'
       : PracticeRunResult.formatDragSeconds(bestGreenMs!);
+  String get formattedSpread => spreadMs == null
+      ? '--'
+      : PracticeRunResult.formatDragSeconds(spreadMs!);
 
   factory TournamentSession.fromJson(
     Map<String, dynamic> json, {
@@ -352,6 +397,9 @@ class TournamentSession {
       bestGreenMs: json['best_green_ms'] == null
           ? null
           : _parseInt(json['best_green_ms'], 0),
+      spreadMs: json['spread_ms'] == null
+          ? null
+          : _parseInt(json['spread_ms'], 0),
       status: (json['status']?.toString() ?? 'in_progress').trim(),
       startedAt: json['started_at']?.toString(),
       completedAt: json['completed_at']?.toString(),
@@ -418,6 +466,9 @@ class TournamentMatch {
     required this.status,
     this.winnerEntryId,
     this.winReason,
+    this.entry1PassWins,
+    this.entry2PassWins,
+    this.passTies,
     this.resolvedAt,
     this.scoresRevealed = false,
     required this.side1,
@@ -432,6 +483,9 @@ class TournamentMatch {
   final String status; // 'pending' | 'active' | 'completed'
   final int? winnerEntryId;
   final String? winReason;
+  final int? entry1PassWins;
+  final int? entry2PassWins;
+  final int? passTies;
   final String? resolvedAt;
   final bool scoresRevealed;
   final TournamentMatchSide side1;
@@ -440,8 +494,18 @@ class TournamentMatch {
   bool get isCompleted => status == 'completed';
   bool get isBye => side1.isBye || side2.isBye;
 
+  String? get matchPlayScoreLabel {
+    if (entry1PassWins == null || entry2PassWins == null) return null;
+    final t = passTies ?? 0;
+    return t > 0
+        ? '$entry1PassWins - $entry2PassWins ($t T)'
+        : '$entry1PassWins - $entry2PassWins';
+  }
+
   String get winReasonLabel => switch (winReason) {
-        'score' => 'BETTER AVG',
+        'match_play' =>
+            matchPlayScoreLabel != null ? 'MATCH PLAY $matchPlayScoreLabel' : 'MATCH PLAY',
+        'score' => 'BETTER SCORE',
         'tiebreaker' => 'TIEBREAKER',
         'opponent_forfeit' => 'OPP FOUL',
         'forfeit_tiebreaker' => 'FOUL TIEBREAK',
@@ -494,6 +558,15 @@ class TournamentMatch {
           ? null
           : _parseInt(json['winner_entry_id'], 0),
       winReason: json['win_reason']?.toString(),
+      entry1PassWins: json['entry1_pass_wins'] == null
+          ? null
+          : _parseInt(json['entry1_pass_wins'], 0),
+      entry2PassWins: json['entry2_pass_wins'] == null
+          ? null
+          : _parseInt(json['entry2_pass_wins'], 0),
+      passTies: json['pass_ties'] == null
+          ? null
+          : _parseInt(json['pass_ties'], 0),
       resolvedAt: json['resolved_at']?.toString(),
       scoresRevealed: _parseBool(json['scores_revealed'], false),
       side1: s1,
@@ -578,6 +651,7 @@ class TournamentEntry {
     this.totalScoredMs = 0,
     this.avgScoredMs,
     this.bestGreenMs,
+    this.spreadMs,
     this.status = 'registered',
     this.eliminatedInRound,
     this.finalPlacement,
@@ -602,6 +676,7 @@ class TournamentEntry {
   final int totalScoredMs;
   final double? avgScoredMs;
   final int? bestGreenMs;
+  final int? spreadMs;
   final String status;
   final int? eliminatedInRound;
   final int? finalPlacement;
@@ -616,6 +691,9 @@ class TournamentEntry {
   String get formattedBestGreen => bestGreenMs == null
       ? '--'
       : PracticeRunResult.formatDragSeconds(bestGreenMs!);
+  String get formattedSpread => spreadMs == null
+      ? '--'
+      : PracticeRunResult.formatDragSeconds(spreadMs!);
 
   /// Evaluates a live or completed round in Flutter using worst-ball scoring
   /// and the auto-forfeit rule (stops immediately upon exceeding maxRedLights).
@@ -800,6 +878,9 @@ class TournamentEntry {
       bestGreenMs: json['best_green_ms'] == null
           ? null
           : _parseInt(json['best_green_ms'], 0),
+      spreadMs: json['spread_ms'] == null
+          ? null
+          : _parseInt(json['spread_ms'], 0),
       status: json['status']?.toString() ?? 'registered',
       eliminatedInRound: json['eliminated_in_round'] == null
           ? null

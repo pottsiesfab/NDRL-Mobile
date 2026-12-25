@@ -48,6 +48,7 @@ class _LiveH2hLobbyScreenState extends State<LiveH2hLobbyScreen>
   bool _busyAction = false;
 
   late TreeMode _preferredMode = widget.initialMode;
+  int _seriesBestOf = 1; // 1 = Single Pass, 3 = Best of 3, 5 = Best of 5
   String _recordsFilter = 'all'; // 'all' | 'sportsman' | 'pro'
   String _rankingsFilter = 'all';
 
@@ -186,6 +187,7 @@ class _LiveH2hLobbyScreenState extends State<LiveH2hLobbyScreen>
       await _api.challengeSend(
         targetAccountId: target.accountId,
         treeMode: _preferredMode,
+        seriesBestOf: _seriesBestOf,
       );
       if (!mounted) return;
       unawaited(_heartbeat());
@@ -417,6 +419,29 @@ class _LiveH2hLobbyScreenState extends State<LiveH2hLobbyScreen>
                     unawaited(_heartbeat());
                   },
                 ),
+                const SizedBox(height: 10),
+                const Text(
+                  'MATCH SERIES FORMAT',
+                  style: TextStyle(
+                    color: Colors.white54,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 0.8,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                SegmentedButton<int>(
+                  segments: const [
+                    ButtonSegment<int>(value: 1, label: Text('1 PASS')),
+                    ButtonSegment<int>(value: 3, label: Text('BEST OF 3')),
+                    ButtonSegment<int>(value: 5, label: Text('BEST OF 5')),
+                  ],
+                  selected: <int>{_seriesBestOf},
+                  onSelectionChanged: (sel) {
+                    if (sel.isEmpty) return;
+                    setState(() => _seriesBestOf = sel.first);
+                  },
+                ),
                 const SizedBox(height: 8),
                 const Text(
                   'Wait here to be challenged, or tap CHALLENGE on any racer below. Both phones drop the tree locally once staged — 15s shot clock to stage!',
@@ -583,7 +608,7 @@ class _LiveH2hLobbyScreenState extends State<LiveH2hLobbyScreen>
           ),
           const SizedBox(height: 4),
           Text(
-            '${challenge.treeMode.label}  ·  All-Time H2H: ${h2h.totalRounds > 0 ? h2h.recordLabel : 'First Matchup'}',
+            '${challenge.treeMode.label}  ·  ${challenge.seriesLabel}  ·  H2H: ${h2h.totalRounds > 0 ? h2h.recordLabel : 'First Matchup'}',
             style: const TextStyle(color: Colors.white70, fontSize: 13),
           ),
           const SizedBox(height: 14),
@@ -661,7 +686,7 @@ class _LiveH2hLobbyScreenState extends State<LiveH2hLobbyScreen>
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  '${challenge.treeMode.label}  ·  ${challenge.secondsRemaining}s remaining',
+                  '${challenge.treeMode.label}  ·  ${challenge.seriesLabel}  ·  ${challenge.secondsRemaining}s remaining',
                   style: const TextStyle(color: Colors.white70, fontSize: 12),
                 ),
               ],

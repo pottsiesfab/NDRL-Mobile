@@ -78,23 +78,31 @@ class _LiveH2hMatchScreenState extends State<LiveH2hMatchScreen>
     unawaited(_initSettingsAndLoad());
   }
 
+  int get _effectiveMaxDialInMs => _room?.maxDialInMs ?? _config.maxDialInMs;
+
   Future<void> _initSettingsAndLoad() async {
     final mode = _room?.treeMode ?? TreeMode.sportsman;
-    _dialInMs = await PracticeTreeEngine.loadSavedDialInMs(mode);
-    await _loadHandedness();
     try {
       final cfg = await _ptApi.fetchConfig();
       if (mounted) _config = cfg;
     } catch (_) {
       // Keep default PracticeTreeConfig if offline/cached.
     }
+    _dialInMs = await PracticeTreeEngine.loadSavedDialInMs(
+      mode,
+      maxDialInMs: _effectiveMaxDialInMs,
+    );
+    await _loadHandedness();
     if (!mounted) return;
     setState(() {});
     await _pollRoomState();
-    // If initial room had a different mode than fallback, load its saved dial-in.
+    // If initial room had a different mode or stricter dial cap, reload & clamp dial-in.
     final resolvedMode = _room?.treeMode;
-    if (resolvedMode != null && resolvedMode != mode) {
-      final saved = await PracticeTreeEngine.loadSavedDialInMs(resolvedMode);
+    if (resolvedMode != null) {
+      final saved = await PracticeTreeEngine.loadSavedDialInMs(
+        resolvedMode,
+        maxDialInMs: _effectiveMaxDialInMs,
+      );
       if (mounted) setState(() => _dialInMs = saved);
     }
     _schedulePolling();
@@ -114,7 +122,8 @@ class _LiveH2hMatchScreenState extends State<LiveH2hMatchScreen>
   }
 
   Future<void> _saveDialIn(int newDialMs) async {
-    final clamped = newDialMs.clamp(-1000, 1000);
+    final limit = _effectiveMaxDialInMs;
+    final clamped = newDialMs.clamp(-limit, limit);
     setState(() => _dialInMs = clamped);
     try {
       final mode = _room?.treeMode ?? TreeMode.sportsman;
@@ -739,16 +748,20 @@ class _LiveH2hMatchScreenState extends State<LiveH2hMatchScreen>
                 ),
                 child: Column(
                   children: [
-                    const Text(
-                      'SESSION',
-                      style: TextStyle(
+                    Text(
+                      room.isSeriesMode
+                          ? 'BEST OF ${room.seriesBestOf}'
+                          : 'SESSION',
+                      style: const TextStyle(
                         color: Colors.white54,
                         fontSize: 9.5,
                         fontWeight: FontWeight.w800,
                       ),
                     ),
                     Text(
-                      room.sessionScore.label,
+                      room.isSeriesMode
+                          ? room.seriesScoreLabel
+                          : room.sessionScore.label,
                       style: const TextStyle(
                         color: _gold,
                         fontWeight: FontWeight.w900,
@@ -1275,44 +1288,80 @@ class _LiveH2hMatchScreenState extends State<LiveH2hMatchScreen>
       );
     }
 
-    return Row(
+    final isMidSeries = room.isSeriesMode && !room.seriesComplete;
+    final continueLabel = isMidSeries
+        ? 'NEXT PASS (${room.seriesScoreLabel})'
+        : (room.isSeriesMode ? 'REMATCH BEST OF ${room.seriesBestOf}' : 'RACE AGAIN');
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Expanded(
-          child: ElevatedButton.icon(
-            onPressed: _rematchActionBusy ? null : _requestRematch,
-            icon: const Icon(Icons.replay),
-            label: const Text(
-              'RACE AGAIN',
-              style: TextStyle(fontWeight: FontWeight.w900),
+        if (room.isSeriesMode && room.seriesComplete) ...[
+          Container(
+            padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 12),
+            margin: const EdgeInsets.only(bottom: 10),
+            decoration: BoxDecoration(
+              color: (room.iWonSeries ? _green : _red).withValues(alpha: 0.2),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: room.iWonSeries ? _green : _red,
+                width: 1.5,
+              ),
             ),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: _gold,
-              foregroundColor: Colors.black,
-              padding: const EdgeInsets.symmetric(vertical: 13),
-            ),
-          ),
-        ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: OutlinedButton.icon(
-            onPressed: _leaveToLobby,
-            icon: const Icon(Icons.exit_to_app),
-            label: const Text(
-              'BACK TO LOBBY',
-              style: TextStyle(fontWeight: FontWeight.w800),
-            ),
-            style: OutlinedButton.styleFrom(
-              foregroundColor: Colors.white,
-              side: const BorderSide(color: Colors.white24),
-              padding: const EdgeInsets.symmetric(vertical: 13),
+            child: Text(
+              room.iWonSeries
+                  ? 'SERIES VICTORY! You won the Best of ${room.seriesBestOf} (${room.seriesScoreLabel})'
+                  : '${room.opponentDisplayName} won the Best of ${room.seriesBestOf} (${room.seriesScoreLabel})',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: room.iWonSeries ? _green : Colors.redAccent,
+                fontWeight: FontWeight.w900,
+                fontSize: 13.5,
+              ),
             ),
           ),
+        ],
+        Row(
+          children: [
+            Expanded(
+              child: ElevatedButton.icon(
+                onPressed: _rematchActionBusy ? null : _requestRematch,
+                icon: const Icon(Icons.replay),
+                label: Text(
+                  continueLabel,
+                  style: const TextStyle(fontWeight: FontWeight.w900),
+                ),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: _gold,
+                  foregroundColor: Colors.black,
+                  padding: const EdgeInsets.symmetric(vertical: 13),
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: _leaveToLobby,
+                icon: const Icon(Icons.exit_to_app),
+                label: const Text(
+                  'BACK TO LOBBY',
+                  style: TextStyle(fontWeight: FontWeight.w800),
+                ),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: Colors.white,
+                  side: const BorderSide(color: Colors.white24),
+                  padding: const EdgeInsets.symmetric(vertical: 13),
+                ),
+              ),
+            ),
+          ],
         ),
       ],
     );
   }
 
   Widget _buildDialInBar(bool enabled) {
+    final limit = _effectiveMaxDialInMs;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
@@ -1325,13 +1374,13 @@ class _LiveH2hMatchScreenState extends State<LiveH2hMatchScreen>
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
-                'DIAL-IN (DELAY)',
-                style: TextStyle(
+              Text(
+                'DIAL-IN (MAX ±${PracticeRunResult.formatDragSeconds(limit)})',
+                style: const TextStyle(
                   color: _gold,
-                  fontSize: 10.5,
+                  fontSize: 10,
                   fontWeight: FontWeight.w900,
-                  letterSpacing: 0.8,
+                  letterSpacing: 0.6,
                 ),
               ),
               Text(
@@ -1345,13 +1394,13 @@ class _LiveH2hMatchScreenState extends State<LiveH2hMatchScreen>
             ],
           ),
           const Spacer(),
-          _dialStepBtn('-10', -10, enabled),
+          _dialStepBtn('-10', -10, enabled && _dialInMs > -limit),
           const SizedBox(width: 6),
-          _dialStepBtn('-1', -1, enabled),
+          _dialStepBtn('-1', -1, enabled && _dialInMs > -limit),
           const SizedBox(width: 6),
-          _dialStepBtn('+1', 1, enabled),
+          _dialStepBtn('+1', 1, enabled && _dialInMs < limit),
           const SizedBox(width: 6),
-          _dialStepBtn('+10', 10, enabled),
+          _dialStepBtn('+10', 10, enabled && _dialInMs < limit),
         ],
       ),
     );

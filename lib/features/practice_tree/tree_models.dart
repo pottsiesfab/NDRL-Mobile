@@ -41,22 +41,28 @@ class PracticeTreeConfig {
   const PracticeTreeConfig({
     this.humanBaselineMs =
         160, // .160s average human baseline off trigger amber
+    this.maxDialInMs = 250, // ±.250s delay cap to prevent top-bulb racing
     this.redLightPenaltyMs = 50, // +.050s worst-ball base + |red light|
     this.lastTenWindowSize = 10,
   });
 
   final int humanBaselineMs;
+  final int maxDialInMs;
   final int redLightPenaltyMs;
   final int lastTenWindowSize;
 
   String get formattedHumanBaseline =>
       PracticeRunResult.formatDragSeconds(humanBaselineMs);
 
+  String get formattedMaxDialIn =>
+      PracticeRunResult.formatDragSeconds(maxDialInMs);
+
   String get formattedRedLightPenalty =>
       PracticeRunResult.formatDragSeconds(redLightPenaltyMs);
 
   Map<String, dynamic> toJson() => <String, dynamic>{
     'human_baseline_ms': humanBaselineMs,
+    'max_dial_in_ms': maxDialInMs,
     'red_light_penalty_ms': redLightPenaltyMs,
     'last_ten_window_size': lastTenWindowSize,
   };
@@ -76,6 +82,10 @@ class PracticeTreeConfig {
       humanBaselineMs: parseInt(
         source['human_baseline_ms'],
         160,
+      ).clamp(0, 1000),
+      maxDialInMs: parseInt(
+        source['max_dial_in_ms'],
+        250,
       ).clamp(0, 1000),
       redLightPenaltyMs: parseInt(
         source['red_light_penalty_ms'],

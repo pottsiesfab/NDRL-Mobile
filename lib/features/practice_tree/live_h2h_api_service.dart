@@ -92,10 +92,12 @@ class LiveH2hApiService {
   Future<LiveChallengeSummary> challengeSend({
     required int targetAccountId,
     required TreeMode treeMode,
+    int seriesBestOf = 1,
   }) async {
     final res = await _authPost('challenge_send', <String, dynamic>{
       'target_account_id': targetAccountId,
       'tree_mode': _modeParam(treeMode),
+      'series_best_of': seriesBestOf,
     });
     final raw = res['challenge'];
     if (raw is! Map<String, dynamic>) {

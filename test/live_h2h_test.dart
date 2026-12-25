@@ -120,5 +120,37 @@ void main() {
     expect(room.rematchState, 'requested_by_opponent');
     expect(room.round?.winReason, 'stage_timeout');
     expect(room.round?.myOutcome, 'win');
+    expect(room.seriesBestOf, 1);
+    expect(room.maxDialInMs, 250);
+  });
+
+  test('LiveRoomSnapshot parses Best-of-N series state and max_dial_in_ms', () {
+    final room = LiveRoomSnapshot.fromJson(<String, dynamic>{
+      'room_id': 91,
+      'tree_mode': 'sportsman',
+      'series_best_of': 5,
+      'series_wins_needed': 3,
+      'series_my_wins': 3,
+      'series_opponent_wins': 1,
+      'series_winner_account_id': 58,
+      'series_complete': true,
+      'max_dial_in_ms': 220,
+      'status': 'active',
+      'closed_by_me': false,
+      'my_account_id': 58,
+      'my_display_name': 'Cory Potts',
+      'opponent_account_id': 237,
+      'opponent_display_name': 'Matt Stupakewicz',
+      'current_round_number': 4,
+      'rematch_state': 'none',
+    });
+
+    expect(room.isSeriesMode, isTrue);
+    expect(room.seriesBestOf, 5);
+    expect(room.seriesWinsNeeded, 3);
+    expect(room.seriesScoreLabel, '3 - 1');
+    expect(room.seriesComplete, isTrue);
+    expect(room.iWonSeries, isTrue);
+    expect(room.maxDialInMs, 220);
   });
 }

@@ -1021,7 +1021,13 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen>
                       Text(
                         entry.status == 'dns' || entry.status == 'registered'
                             ? entry.status.toUpperCase()
-                            : entry.formattedAvgScored,
+                            : switch (data.tournament.scoringStyle) {
+                                TournamentScoringStyle.bestOfN =>
+                                  entry.formattedBestGreen,
+                                TournamentScoringStyle.consistency =>
+                                  entry.formattedSpread,
+                                _ => entry.formattedAvgScored,
+                              },
                         style: TextStyle(
                           color: entry.isForfeited || entry.status == 'dns'
                               ? _red
@@ -1071,9 +1077,11 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen>
   Widget _rulesTab(PracticeTreeTournament t) {
     final rows = <(String, String)>[
       ('Tree Mode', '${t.mode.label} (Locked)'),
+      ('Play / Scoring Style', t.scoringStyle.label),
       ('Passes per Session', '${t.passCount} fixed passes (not rolling)'),
       ('Red Light Limit', '${t.maxRedLights} allowed (${t.maxRedLights + 1} = instant auto-forfeit)'),
       ('Worst-Ball Penalty', '+${t.formattedPenaltyBase} + |Red Light RT|'),
+      ('Max Dial-In Cap', '±${t.formattedMaxDialIn}'),
       ('Qualifying Attempts', '${t.qualifyingAttemptsAllowed} official attempt${t.qualifyingAttemptsAllowed == 1 ? '' : 's'}'),
       ('Daily Round Window', '${t.roundDurationHours} hours per elimination round'),
       ('Dial-In Adjustment', t.allowDialInAdjust ? 'Allowed between passes (pulled from Practice Tree)' : 'Locked at session start'),

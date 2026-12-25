@@ -661,9 +661,9 @@ class _TournamentRunScreenState extends State<TournamentRunScreen> {
                   children: [
                     Row(
                       children: [
-                        const Text(
-                          'DIAL-IN (CARRIED FROM PRACTICE)',
-                          style: TextStyle(
+                        Text(
+                          'DIAL-IN (MAX ±${t.formattedMaxDialIn})',
+                          style: const TextStyle(
                             color: _gold,
                             fontSize: 11.5,
                             fontWeight: FontWeight.w800,
@@ -700,19 +700,27 @@ class _TournamentRunScreenState extends State<TournamentRunScreen> {
               children: [
                 _stepButton(
                   '-.010',
-                  canAdjust ? () => engine.setDialInMs(engine.dialInMs - 10) : null,
+                  (canAdjust && engine.dialInMs > -t.maxDialInMs)
+                      ? () => engine.setDialInMs(engine.dialInMs - 10)
+                      : null,
                 ),
                 _stepButton(
                   '-.001',
-                  canAdjust ? () => engine.setDialInMs(engine.dialInMs - 1) : null,
+                  (canAdjust && engine.dialInMs > -t.maxDialInMs)
+                      ? () => engine.setDialInMs(engine.dialInMs - 1)
+                      : null,
                 ),
                 _stepButton(
                   '+.001',
-                  canAdjust ? () => engine.setDialInMs(engine.dialInMs + 1) : null,
+                  (canAdjust && engine.dialInMs < t.maxDialInMs)
+                      ? () => engine.setDialInMs(engine.dialInMs + 1)
+                      : null,
                 ),
                 _stepButton(
                   '+.010',
-                  canAdjust ? () => engine.setDialInMs(engine.dialInMs + 10) : null,
+                  (canAdjust && engine.dialInMs < t.maxDialInMs)
+                      ? () => engine.setDialInMs(engine.dialInMs + 10)
+                      : null,
                 ),
               ],
             ),

@@ -126,8 +126,12 @@ class TournamentSessionController extends ChangeNotifier {
     _safeNotify();
 
     try {
-      final startingDial = initialDialInMs ??
-          await PracticeTreeEngine.loadSavedDialInMs(_tournament.mode);
+      final startingDial = (initialDialInMs ??
+              await PracticeTreeEngine.loadSavedDialInMs(
+                _tournament.mode,
+                maxDialInMs: _tournament.maxDialInMs,
+              ))
+          .clamp(-_tournament.maxDialInMs, _tournament.maxDialInMs);
 
       final response = await _api.startTournamentSession(
         tournamentId: _tournament.tournamentId,
@@ -147,7 +151,8 @@ class TournamentSessionController extends ChangeNotifier {
       await _restoreAndRetryPendingPass();
 
       final effectiveDial =
-          response.resumed ? response.session.lastDialInMs : startingDial;
+          (response.resumed ? response.session.lastDialInMs : startingDial)
+              .clamp(-_tournament.maxDialInMs, _tournament.maxDialInMs);
       return effectiveDial;
     } on PracticeTreeApiException catch (e) {
       _error = e.message;

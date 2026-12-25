@@ -371,4 +371,95 @@ void main() {
     expect(entry.qualifyingAttemptsUsed, 2);
     expect(entry.status, 'completed');
   });
+
+  test('PracticeTreeConfig and PracticeTreeEngine enforce DB max_dial_in_ms cap', () async {
+    final defaultCfg = PracticeTreeConfig.fromJson(const <String, dynamic>{});
+    expect(defaultCfg.maxDialInMs, 250);
+
+    final customCfg = PracticeTreeConfig.fromJson(const <String, dynamic>{
+      'human_baseline_ms': 160,
+      'max_dial_in_ms': 180,
+      'red_light_penalty_ms': 50,
+    });
+    expect(customCfg.maxDialInMs, 180);
+
+    final engine = PracticeTreeEngine(
+      config: customCfg,
+      competitionMode: true,
+      allowDialInAdjust: true,
+    );
+    engine.setDialInMs(420);
+    expect(engine.dialInMs, 180);
+    engine.setDialInMs(-350);
+    expect(engine.dialInMs, -180);
+    engine.dispose();
+  });
+
+  test('PracticeTreeTournament, TournamentSession, and TournamentMatch parse play styles and Match Play scores', () {
+    final t = PracticeTreeTournament.fromJson(<String, dynamic>{
+      'tournament_id': 88,
+      'title': 'Fall Match Play Open',
+      'mode': 'sportsman',
+      'pass_count': 5,
+      'scoring_style': 'match_play',
+      'max_dial_in_ms': 200,
+      'status': 'active',
+    });
+    expect(t.scoringStyle, TournamentScoringStyle.matchPlay);
+    expect(t.scoringStyle.shortLabel, 'MATCH PLAY');
+    expect(t.maxDialInMs, 200);
+
+    expect(
+      TournamentScoringStyle.fromApi('best_of_n'),
+      TournamentScoringStyle.bestOfN,
+    );
+    expect(
+      TournamentScoringStyle.fromApi('consistency'),
+      TournamentScoringStyle.consistency,
+    );
+
+    final session = TournamentSession.fromJson(<String, dynamic>{
+      'session_id': 12,
+      'tournament_id': 88,
+      'entry_id': 5,
+      'account_id': 58,
+      'passes_completed': 5,
+      'green_count': 5,
+      'best_green_ms': 8,
+      'spread_ms': 14,
+      'avg_scored_ms': 15.2,
+      'status': 'completed',
+    });
+    expect(session.spreadMs, 14);
+    expect(session.formattedSpread, '.014');
+
+    final match = TournamentMatch.fromJson(<String, dynamic>{
+      'match_id': 21,
+      'tournament_id': 88,
+      'round_id': 4,
+      'round_number': 2,
+      'match_number': 1,
+      'status': 'completed',
+      'winner_entry_id': 5,
+      'win_reason': 'match_play',
+      'entry1_pass_wins': 3,
+      'entry2_pass_wins': 1,
+      'pass_ties': 1,
+      'scores_revealed': true,
+      'side1': <String, dynamic>{
+        'entry_id': 5,
+        'account_id': 58,
+        'display_name': 'Cory',
+        'status': 'completed',
+      },
+      'side2': <String, dynamic>{
+        'entry_id': 6,
+        'account_id': 237,
+        'display_name': 'Matt',
+        'status': 'completed',
+      },
+    });
+    expect(match.matchPlayScoreLabel, '3 - 1 (1 T)');
+    expect(match.winReasonLabel, 'MATCH PLAY 3 - 1 (1 T)');
+  });
 }

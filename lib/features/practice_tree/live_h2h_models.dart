@@ -202,6 +202,7 @@ class LiveChallengeSummary {
   const LiveChallengeSummary({
     required this.roomId,
     required this.treeMode,
+    this.seriesBestOf = 1,
     required this.otherAccountId,
     required this.otherDisplayName,
     required this.secondsRemaining,
@@ -210,10 +211,13 @@ class LiveChallengeSummary {
 
   final int roomId;
   final TreeMode treeMode;
+  final int seriesBestOf;
   final int otherAccountId;
   final String otherDisplayName;
   final int secondsRemaining;
   final LiveH2hRecord h2hRecord;
+
+  String get seriesLabel => seriesBestOf > 1 ? 'Best of $seriesBestOf' : 'Single Pass';
 
   factory LiveChallengeSummary.fromJson(
     Map<String, dynamic> json, {
@@ -231,6 +235,7 @@ class LiveChallengeSummary {
     return LiveChallengeSummary(
       roomId: _asInt(json['room_id']),
       treeMode: parseLiveTreeMode(json['tree_mode']),
+      seriesBestOf: _asInt(json['series_best_of'], 1),
       otherAccountId: otherId,
       otherDisplayName: otherName,
       secondsRemaining: _asInt(json['seconds_remaining']),
@@ -428,6 +433,13 @@ class LiveRoomSnapshot {
   const LiveRoomSnapshot({
     required this.roomId,
     required this.treeMode,
+    this.seriesBestOf = 1,
+    this.seriesWinsNeeded = 1,
+    this.seriesMyWins = 0,
+    this.seriesOpponentWins = 0,
+    this.seriesWinnerAccountId,
+    this.seriesComplete = false,
+    this.maxDialInMs = 250,
     required this.status,
     this.closeReason,
     required this.closedByMe,
@@ -446,6 +458,13 @@ class LiveRoomSnapshot {
 
   final int roomId;
   final TreeMode treeMode;
+  final int seriesBestOf;
+  final int seriesWinsNeeded;
+  final int seriesMyWins;
+  final int seriesOpponentWins;
+  final int? seriesWinnerAccountId;
+  final bool seriesComplete;
+  final int maxDialInMs;
   final String status; // 'pending_accept' | 'active' | 'declined' | 'closed'
   final String? closeReason;
   final bool closedByMe;
@@ -462,6 +481,10 @@ class LiveRoomSnapshot {
   final LiveOverallStats opponentOverallStats;
 
   bool get isClosed => status == 'closed' || status == 'declined';
+  bool get isSeriesMode => seriesBestOf > 1;
+  bool get iWonSeries =>
+      seriesWinnerAccountId != null && seriesWinnerAccountId == myAccountId;
+  String get seriesScoreLabel => '$seriesMyWins - $seriesOpponentWins';
 
   factory LiveRoomSnapshot.fromJson(Map<String, dynamic> json) {
     final rdRaw = json['round'];
@@ -473,6 +496,13 @@ class LiveRoomSnapshot {
     return LiveRoomSnapshot(
       roomId: _asInt(json['room_id']),
       treeMode: parseLiveTreeMode(json['tree_mode']),
+      seriesBestOf: _asInt(json['series_best_of'], 1),
+      seriesWinsNeeded: _asInt(json['series_wins_needed'], 1),
+      seriesMyWins: _asInt(json['series_my_wins']),
+      seriesOpponentWins: _asInt(json['series_opponent_wins']),
+      seriesWinnerAccountId: _asNullableInt(json['series_winner_account_id']),
+      seriesComplete: _asBool(json['series_complete']),
+      maxDialInMs: _asInt(json['max_dial_in_ms'], 250).clamp(0, 1000),
       status: json['status']?.toString() ?? 'active',
       closeReason: json['close_reason']?.toString(),
       closedByMe: _asBool(json['closed_by_me']),

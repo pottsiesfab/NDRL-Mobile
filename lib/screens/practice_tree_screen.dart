@@ -1,7 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
+import '../config/app_config.dart';
 import '../features/practice_tree/tree_engine.dart';
 import '../features/practice_tree/tree_models.dart';
 import '../models/sponsor_ad.dart';
@@ -26,6 +28,20 @@ class PracticeTreeScreen extends StatefulWidget {
   State<PracticeTreeScreen> createState() => _PracticeTreeScreenState();
 }
 
+enum _SoloPlayStyle {
+  lastTen,
+  bestOfFive,
+  greenStreak,
+  spreadDrill;
+
+  String get label => switch (this) {
+    _SoloPlayStyle.lastTen => 'Last 10',
+    _SoloPlayStyle.bestOfFive => 'Best of 5',
+    _SoloPlayStyle.greenStreak => 'Green Streak',
+    _SoloPlayStyle.spreadDrill => 'Spread (5)',
+  };
+}
+
 class _PracticeTreeScreenState extends State<PracticeTreeScreen> {
   static const Color _bg = Color(0xFF111111);
   static const Color _surface = Color(0xFF242428);
@@ -36,14 +52,82 @@ class _PracticeTreeScreenState extends State<PracticeTreeScreen> {
 
   late final PracticeTreeEngine _engine = PracticeTreeEngine(
     authService: widget.authService,
+    onRunCompleted: _onPracticeRunCompleted,
   );
 
   SponsorAd? _splashAd;
+  _SoloPlayStyle _playStyle = _SoloPlayStyle.lastTen;
+  final List<PracticeRunResult> _drillRuns = <PracticeRunResult>[];
+  int _currentGreenStreak = 0;
+  int _bestGreenStreak = 0;
+
+  String get _bestStreakKey =>
+      'ndrl_${AppConfig.environment}_practice_tree_best_green_streak_${_engine.mode.name}';
 
   @override
   void initState() {
     super.initState();
+    unawaited(_loadBestStreak());
     unawaited(_maybeShowSponsorSplash());
+  }
+
+  Future<void> _loadBestStreak() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final saved = prefs.getInt(_bestStreakKey) ?? 0;
+      if (mounted) setState(() => _bestGreenStreak = saved);
+    } catch (_) {
+      // Ignore storage errors.
+    }
+  }
+
+  Future<void> _saveBestStreak(int value) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setInt(_bestStreakKey, value);
+    } catch (_) {
+      // Ignore storage errors.
+    }
+  }
+
+  void _onPracticeRunCompleted(PracticeRunResult run) {
+    if (!mounted) return;
+    setState(() {
+      if (run.isRedLight) {
+        _currentGreenStreak = 0;
+      } else {
+        _currentGreenStreak += 1;
+        if (_currentGreenStreak > _bestGreenStreak) {
+          _bestGreenStreak = _currentGreenStreak;
+          unawaited(_saveBestStreak(_bestGreenStreak));
+        }
+      }
+
+      if (_playStyle == _SoloPlayStyle.bestOfFive ||
+          _playStyle == _SoloPlayStyle.spreadDrill) {
+        if (_drillRuns.length >= 5) {
+          _drillRuns.clear();
+        }
+        _drillRuns.add(run);
+      }
+    });
+  }
+
+  void _selectPlayStyle(_SoloPlayStyle style) {
+    if (_playStyle == style) return;
+    setState(() {
+      _playStyle = style;
+      _drillRuns.clear();
+    });
+  }
+
+  void _resetDrill() {
+    setState(() {
+      _drillRuns.clear();
+      if (_playStyle == _SoloPlayStyle.greenStreak) {
+        _currentGreenStreak = 0;
+      }
+    });
   }
 
   Future<void> _maybeShowSponsorSplash() async {
@@ -272,6 +356,8 @@ class _PracticeTreeScreenState extends State<PracticeTreeScreen> {
                     _lastRunCard(last),
                     const SizedBox(height: 14),
                   ],
+                  _soloPlayStyleCard(),
+                  const SizedBox(height: 14),
                   _lastTenAndLeaderboardCard(lastTen, submittedLeaderboard),
                   const SizedBox(height: 14),
                   NdrlSponsorAdWidget(
@@ -329,6 +415,9 @@ class _PracticeTreeScreenState extends State<PracticeTreeScreen> {
             onSelectionChanged: (selection) {
               if (selection.isNotEmpty) {
                 _engine.setMode(selection.first);
+                _drillRuns.clear();
+                _currentGreenStreak = 0;
+                unawaited(_loadBestStreak());
               }
             },
           ),
@@ -339,9 +428,9 @@ class _PracticeTreeScreenState extends State<PracticeTreeScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
-                      'DIAL-IN (FROM .000)',
-                      style: TextStyle(
+                    Text(
+                      'DIAL-IN (MAX ±${_engine.formattedMaxDialIn})',
+                      style: const TextStyle(
                         color: _gold,
                         fontSize: 12,
                         fontWeight: FontWeight.w800,
@@ -375,19 +464,27 @@ class _PracticeTreeScreenState extends State<PracticeTreeScreen> {
             children: [
               _stepButton(
                 '-.010',
-                () => _engine.setDialInMs(_engine.dialInMs - 10),
+                _engine.dialInMs > -_engine.maxDialInMs
+                    ? () => _engine.setDialInMs(_engine.dialInMs - 10)
+                    : null,
               ),
               _stepButton(
                 '-.001',
-                () => _engine.setDialInMs(_engine.dialInMs - 1),
+                _engine.dialInMs > -_engine.maxDialInMs
+                    ? () => _engine.setDialInMs(_engine.dialInMs - 1)
+                    : null,
               ),
               _stepButton(
                 '+.001',
-                () => _engine.setDialInMs(_engine.dialInMs + 1),
+                _engine.dialInMs < _engine.maxDialInMs
+                    ? () => _engine.setDialInMs(_engine.dialInMs + 1)
+                    : null,
               ),
               _stepButton(
                 '+.010',
-                () => _engine.setDialInMs(_engine.dialInMs + 10),
+                _engine.dialInMs < _engine.maxDialInMs
+                    ? () => _engine.setDialInMs(_engine.dialInMs + 10)
+                    : null,
               ),
             ],
           ),
@@ -396,12 +493,15 @@ class _PracticeTreeScreenState extends State<PracticeTreeScreen> {
     );
   }
 
-  Widget _stepButton(String label, VoidCallback onPressed) {
+  Widget _stepButton(String label, VoidCallback? onPressed) {
     return OutlinedButton(
       onPressed: onPressed,
       style: OutlinedButton.styleFrom(
         foregroundColor: _gold,
-        side: const BorderSide(color: Colors.white24),
+        disabledForegroundColor: Colors.white24,
+        side: BorderSide(
+          color: onPressed != null ? Colors.white24 : Colors.white10,
+        ),
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       ),
       child: Text(
@@ -544,6 +644,184 @@ class _PracticeTreeScreenState extends State<PracticeTreeScreen> {
                   : null,
             ),
           ),
+        ],
+      ),
+    );
+  }
+
+  Widget _soloPlayStyleCard() {
+    final greens = _drillRuns
+        .where((r) => !r.isRedLight)
+        .map((r) => r.reactionTimeMs)
+        .toList(growable: false);
+    final bestGreenMs = greens.isEmpty
+        ? null
+        : greens.reduce((a, b) => a < b ? a : b);
+    final spreadMs = greens.length < 2
+        ? null
+        : (greens.reduce((a, b) => a > b ? a : b) -
+              greens.reduce((a, b) => a < b ? a : b));
+    final drillAvgMs = _drillRuns.isEmpty
+        ? null
+        : _drillRuns
+                  .map((r) => r.scoredReactionTimeMs)
+                  .reduce((a, b) => a + b) /
+              _drillRuns.length;
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: _surface,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: Colors.white12),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              const Text(
+                'SOLO PLAY STYLE',
+                style: TextStyle(
+                  color: _gold,
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w900,
+                  letterSpacing: 1.0,
+                ),
+              ),
+              const Spacer(),
+              if (_playStyle != _SoloPlayStyle.lastTen)
+                TextButton(
+                  onPressed: _resetDrill,
+                  style: TextButton.styleFrom(
+                    foregroundColor: Colors.white60,
+                    padding: EdgeInsets.zero,
+                    minimumSize: const Size(48, 26),
+                  ),
+                  child: const Text('RESET', style: TextStyle(fontSize: 11)),
+                ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final style in _SoloPlayStyle.values)
+                ChoiceChip(
+                  label: Text(
+                    style.label,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w800,
+                      color: _playStyle == style ? Colors.black : Colors.white70,
+                    ),
+                  ),
+                  selected: _playStyle == style,
+                  selectedColor: _gold,
+                  backgroundColor: _bg,
+                  side: BorderSide(
+                    color: _playStyle == style ? _gold : Colors.white12,
+                  ),
+                  onSelected: (_) => _selectPlayStyle(style),
+                ),
+            ],
+          ),
+          if (_playStyle == _SoloPlayStyle.bestOfFive) ...[
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: _metricTile(
+                    'PASSES',
+                    '${_drillRuns.length} / 5',
+                    _drillRuns.length >= 5 ? _gold : Colors.white,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: _metricTile(
+                    'BEST GREEN',
+                    bestGreenMs == null
+                        ? '--'
+                        : PracticeRunResult.formatDragSeconds(bestGreenMs),
+                    _green,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: _metricTile(
+                    'SESSION AVG',
+                    _formatAvg(drillAvgMs),
+                    Colors.white,
+                  ),
+                ),
+              ],
+            ),
+            if (_drillRuns.length >= 5)
+              const Padding(
+                padding: EdgeInsets.only(top: 6),
+                child: Text(
+                  '5-pass session complete! Next pass starts a fresh Best of 5.',
+                  style: TextStyle(color: _gold, fontSize: 11.5),
+                ),
+              ),
+          ] else if (_playStyle == _SoloPlayStyle.greenStreak) ...[
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: _metricTile(
+                    'CURRENT STREAK',
+                    '$_currentGreenStreak',
+                    _currentGreenStreak > 0 ? _green : Colors.white70,
+                    subtitle: 'Any red light resets to 0',
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: _metricTile(
+                    'PERSONAL BEST',
+                    '$_bestGreenStreak',
+                    _gold,
+                    subtitle: '${_engine.mode.label} record',
+                  ),
+                ),
+              ],
+            ),
+          ] else if (_playStyle == _SoloPlayStyle.spreadDrill) ...[
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: _metricTile(
+                    'PASSES',
+                    '${_drillRuns.length} / 5',
+                    _drillRuns.length >= 5 ? _gold : Colors.white,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: _metricTile(
+                    'GREEN SPREAD',
+                    spreadMs == null
+                        ? '--'
+                        : PracticeRunResult.formatDragSeconds(spreadMs),
+                    _green,
+                    subtitle: 'Max − Min green',
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: _metricTile(
+                    'GREENS',
+                    '${greens.length} / ${_drillRuns.length}',
+                    Colors.white,
+                  ),
+                ),
+              ],
+            ),
+          ],
         ],
       ),
     );
