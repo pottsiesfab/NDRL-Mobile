@@ -701,7 +701,7 @@ class TournamentEntry {
       ? '--'
       : PracticeRunResult.formatDragSeconds(spreadMs!);
 
-  /// Evaluates a live or completed round in Flutter using worst-ball scoring
+  /// Evaluates a live or completed round in Flutter using red light penalty scoring
   /// and the auto-forfeit rule (stops immediately upon exceeding maxRedLights).
   factory TournamentEntry.evaluateRound({
     required int entryId,

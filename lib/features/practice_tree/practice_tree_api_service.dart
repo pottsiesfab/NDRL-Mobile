@@ -119,7 +119,7 @@ class PracticeTreeApiService {
     return PracticeTreeConfig.fromJson(json);
   }
 
-  /// Fetches ranked rolling worst-ball leaderboard entries for Sportsman or Pro.
+  /// Fetches ranked rolling 10-pass leaderboard entries for Sportsman or Pro.
   Future<List<LeaderboardEntry>> fetchLeaderboard({
     required TreeMode mode,
     int limit = 50,
@@ -143,7 +143,7 @@ class PracticeTreeApiService {
   }
 
   /// Submits the authenticated member's rolling passes to compute/store
-  /// worst-ball leaderboard average in ndrl_fantasy.
+  /// their 10-pass leaderboard average (with red light penalties) in ndrl_fantasy.
   Future<LeaderboardEntry> submitLeaderboardAverage({
     required TreeMode mode,
     required List<PracticeRunResult> runs,

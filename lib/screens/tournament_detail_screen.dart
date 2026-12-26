@@ -1080,7 +1080,7 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen>
       ('Play / Scoring Style', t.scoringStyle.label),
       ('Passes per Session', '${t.passCount} fixed passes (not rolling)'),
       ('Red Light Limit', '${t.maxRedLights} allowed (${t.maxRedLights + 1} = instant auto-forfeit)'),
-      ('Worst-Ball Penalty', '+${t.formattedPenaltyBase} + |Red Light RT|'),
+      ('Red Light Penalty', '+${t.formattedPenaltyBase} + |Red Light RT|'),
       ('Delay Range', '.000 – ${t.formattedMaxDialIn}'),
       ('Qualifying Attempts', '${t.qualifyingAttemptsAllowed} official attempt${t.qualifyingAttemptsAllowed == 1 ? '' : 's'}'),
       ('Daily Round Window', '${t.roundDurationHours} hours per elimination round'),
@@ -1208,7 +1208,7 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen>
                       ),
                       title: Text(
                         p.isRedLight
-                            ? 'RED ${p.formattedRt} → Scored +${p.formattedScoredRt}'
+                            ? 'RED ${p.formattedRt} → Penalty +${p.formattedScoredRt}'
                             : 'GREEN ${p.formattedRt}',
                         style: const TextStyle(
                           color: Colors.white,

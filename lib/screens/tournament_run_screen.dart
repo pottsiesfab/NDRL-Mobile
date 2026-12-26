@@ -406,7 +406,7 @@ class _TournamentRunScreenState extends State<TournamentRunScreen> {
               const SizedBox(width: 8),
               Expanded(
                 child: _hudMetric(
-                  'WORST-BALL AVG',
+                  'ROUND AVG',
                   s.formattedAvgScored,
                   _gold,
                 ),
@@ -833,7 +833,7 @@ class _TournamentRunScreenState extends State<TournamentRunScreen> {
       headline = 'AUTO-FORFEIT ON PASS #${s.forfeitPassNumber ?? s.passesCompleted}';
       subtext = widget.contextType == 'qualifying' && remainingAttempts > 0
           ? 'Exceeded ${_controller.maxRedLights} red lights on Attempt #${s.attemptNumber}. Your best earlier qualifying score (if any) is preserved, and you have $remainingAttempts attempt${remainingAttempts == 1 ? '' : 's'} remaining.'
-          : 'Exceeded ${_controller.maxRedLights} red lights. Your final worst-ball average is ${s.formattedAvgScored}.';
+          : 'Exceeded ${_controller.maxRedLights} red lights. Your final round average is ${s.formattedAvgScored}.';
       accent = _red;
     } else if (widget.contextType == 'qualifying') {
       headline = t.qualifyingAttemptsAllowed > 1
@@ -963,7 +963,7 @@ class _TournamentRunScreenState extends State<TournamentRunScreen> {
                 ),
                 title: Text(
                   p.isRedLight
-                      ? 'RED ${p.formattedRt}  •  Scored +${p.formattedScoredRt}${p.triggeredForfeit ? ' (FORFEIT)' : ''}'
+                      ? 'RED ${p.formattedRt}  •  Penalty +${p.formattedScoredRt}${p.triggeredForfeit ? ' (FORFEIT)' : ''}'
                       : 'GREEN ${p.formattedRt}',
                   style: const TextStyle(
                     color: Colors.white,

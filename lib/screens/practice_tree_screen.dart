@@ -13,6 +13,7 @@ import '../widgets/practice_tree_widgets.dart';
 import '../widgets/sponsor_ad_widget.dart';
 import 'live_h2h_lobby_screen.dart';
 import 'login_screen.dart';
+import 'practice_tree_how_to_screen.dart';
 import 'practice_tree_leaderboard_screen.dart';
 import 'practice_tree_tournaments_screen.dart';
 
@@ -152,6 +153,18 @@ class _PracticeTreeScreenState extends State<PracticeTreeScreen> {
     return PracticeRunResult.formatDragSeconds(ms.round());
   }
 
+  Future<void> _openHowTo() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => PracticeTreeHowToScreen(
+          redLightPenaltyMs: _engine.redLightPenaltyMs,
+          maxDialInMs: _engine.maxDialInMs,
+          lastTenWindowSize: _engine.config.lastTenWindowSize,
+        ),
+      ),
+    );
+  }
+
   Future<void> _openLeaderboard() async {
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
@@ -250,7 +263,7 @@ class _PracticeTreeScreenState extends State<PracticeTreeScreen> {
             style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800),
           ),
           content: const Text(
-            'Sign in with your NDRL member account to post your 10-pass worst-ball average under your verified member name.',
+            'Sign in with your NDRL member account to post your 10-pass average under your verified member name.',
             style: TextStyle(color: Colors.white70),
           ),
           actions: [
@@ -307,29 +320,44 @@ class _PracticeTreeScreenState extends State<PracticeTreeScreen> {
           appBar: AppBar(
             backgroundColor: _bg,
             foregroundColor: Colors.white,
+            titleSpacing: 0,
             title: const Text(
               'PRACTICE TREE',
-              style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: 1.2),
+              style: TextStyle(
+                fontWeight: FontWeight.w900,
+                letterSpacing: 1.0,
+                fontSize: 17,
+              ),
             ),
             actions: [
               IconButton(
+                tooltip: 'How to Use & Scoring Guide',
+                icon: const Icon(Icons.help_outline, color: _gold),
+                visualDensity: VisualDensity.compact,
+                onPressed: _openHowTo,
+              ),
+              IconButton(
                 tooltip: 'Live Head-to-Head',
                 icon: const Icon(Icons.flash_on, color: _gold),
+                visualDensity: VisualDensity.compact,
                 onPressed: _openLiveH2h,
               ),
               IconButton(
                 tooltip: 'Tournaments',
                 icon: const Icon(Icons.emoji_events, color: _gold),
+                visualDensity: VisualDensity.compact,
                 onPressed: _openTournaments,
               ),
               IconButton(
                 tooltip: 'Leaderboard',
                 icon: const Icon(Icons.leaderboard),
+                visualDensity: VisualDensity.compact,
                 onPressed: _openLeaderboard,
               ),
               IconButton(
                 tooltip: 'Reset tree',
                 icon: const Icon(Icons.refresh),
+                visualDensity: VisualDensity.compact,
                 onPressed: _engine.resetTree,
               ),
             ],
@@ -640,7 +668,7 @@ class _PracticeTreeScreenState extends State<PracticeTreeScreen> {
               run.formattedRt,
               rtColor,
               subtitle: run.isRedLight
-                  ? 'Worst-ball: +${run.formattedScoredRt}'
+                  ? 'Red Light Penalty: +${run.formattedScoredRt}'
                   : null,
             ),
           ),
@@ -868,7 +896,7 @@ class _PracticeTreeScreenState extends State<PracticeTreeScreen> {
                   avgText: _formatAvg(submittedLeaderboard?.averageScoredRtMs),
                   subtitle: submittedLeaderboard == null
                       ? 'Not submitted yet'
-                      : 'From ${submittedLeaderboard.totalRuns} passes (worst-ball)',
+                      : 'From ${submittedLeaderboard.totalRuns} passes (red light penalty)',
                   accent: _gold,
                 ),
               ),
@@ -947,6 +975,20 @@ class _PracticeTreeScreenState extends State<PracticeTreeScreen> {
               backgroundColor: _red.withValues(alpha: 0.22),
               side: const BorderSide(color: _red),
               padding: const EdgeInsets.symmetric(vertical: 11),
+            ),
+          ),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            onPressed: _openHowTo,
+            icon: const Icon(Icons.help_outline, size: 18),
+            label: const Text(
+              'HOW TO USE & SCORING GUIDE',
+              style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12),
+            ),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: Colors.white70,
+              side: const BorderSide(color: Colors.white24),
+              padding: const EdgeInsets.symmetric(vertical: 10),
             ),
           ),
         ],
@@ -1174,7 +1216,7 @@ class _PracticeTreeScreenState extends State<PracticeTreeScreen> {
                     ),
                     title: Text(
                       run.isRedLight
-                          ? 'RT ${run.formattedRt}  •  Scored +${run.formattedScoredRt}'
+                          ? 'RT ${run.formattedRt}  •  Penalty +${run.formattedScoredRt}'
                           : 'RT ${run.formattedRt}',
                       style: const TextStyle(
                         color: Colors.white,

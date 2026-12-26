@@ -5,6 +5,7 @@ import '../features/practice_tree/tournament_models.dart';
 import '../features/practice_tree/tree_models.dart';
 import '../services/auth_service.dart';
 import '../widgets/sponsor_ad_widget.dart';
+import 'practice_tree_how_to_screen.dart';
 
 class PracticeTreeLeaderboardScreen extends StatefulWidget {
   const PracticeTreeLeaderboardScreen({
@@ -95,6 +96,11 @@ class _PracticeTreeLeaderboardScreenState
         ),
         actions: [
           IconButton(
+            tooltip: 'How to Use & Scoring Guide',
+            icon: const Icon(Icons.help_outline, color: _gold),
+            onPressed: _openHowTo,
+          ),
+          IconButton(
             tooltip: 'Refresh leaderboard',
             icon: const Icon(Icons.refresh),
             onPressed: _loading ? null : _loadLeaderboard,
@@ -166,7 +172,7 @@ class _PracticeTreeLeaderboardScreenState
                   border: Border.all(color: Colors.white12),
                 ),
                 child: const Text(
-                  'No 10-pass worst-ball averages posted for this tree mode yet.',
+                  'No 10-pass averages posted for this tree mode yet.',
                   textAlign: TextAlign.center,
                   style: TextStyle(color: Colors.white70, fontSize: 14),
                 ),
@@ -174,6 +180,16 @@ class _PracticeTreeLeaderboardScreenState
             else
               ..._entries.map(_buildEntryCard),
           ],
+        ),
+      ),
+    );
+  }
+
+  void _openHowTo() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => const PracticeTreeHowToScreen(
+          backLabel: 'BACK TO LEADERBOARD',
         ),
       ),
     );
@@ -187,11 +203,11 @@ class _PracticeTreeLeaderboardScreenState
         borderRadius: BorderRadius.circular(12),
         border: Border.all(color: Colors.white12),
       ),
-      child: const Column(
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            '10-PASS WORST-BALL STANDINGS',
+          const Text(
+            '10-PASS STANDINGS',
             style: TextStyle(
               color: _gold,
               fontSize: 12,
@@ -199,10 +215,24 @@ class _PracticeTreeLeaderboardScreenState
               letterSpacing: 1.0,
             ),
           ),
-          SizedBox(height: 4),
-          Text(
-            'Ranked by lowest 10-pass average. Red lights score +.050s + |RT|. Complete 10 passes on the Practice Tree screen to submit your score.',
+          const SizedBox(height: 4),
+          const Text(
+            'Ranked by lowest 10-pass average. Red Light Penalty adds +.050s + how early you left. Complete 10 passes on the Practice Tree screen to submit your score.',
             style: TextStyle(color: Colors.white70, fontSize: 12),
+          ),
+          const SizedBox(height: 10),
+          OutlinedButton.icon(
+            onPressed: _openHowTo,
+            icon: const Icon(Icons.help_outline, size: 17),
+            label: const Text(
+              'HOW TO USE & SCORING GUIDE',
+              style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12),
+            ),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: _gold,
+              side: BorderSide(color: _gold.withValues(alpha: 0.55)),
+              padding: const EdgeInsets.symmetric(vertical: 8),
+            ),
           ),
         ],
       ),

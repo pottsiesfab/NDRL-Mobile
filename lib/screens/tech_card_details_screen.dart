@@ -282,7 +282,8 @@ class _NdrlTechCardDetailsScreenState extends State<NdrlTechCardDetailsScreen> {
       canPop: !_dirty && !_saving,
       onPopInvokedWithResult: (didPop, result) async {
         if (didPop || _saving || !mounted) return;
-        if (await _confirmDiscard() && mounted) Navigator.of(context).pop();
+        final navigator = Navigator.of(context);
+        if (await _confirmDiscard() && mounted) navigator.pop();
       },
       child: Scaffold(
         backgroundColor: _bg,

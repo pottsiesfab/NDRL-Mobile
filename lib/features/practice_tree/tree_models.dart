@@ -53,7 +53,7 @@ class PracticeTreeConfig {
   const PracticeTreeConfig({
     this.humanBaselineMs = defaultHumanBaselineMs,
     this.maxDialInMs = defaultMaxDialInMs,
-    this.redLightPenaltyMs = 50, // +.050s worst-ball base + |red light|
+    this.redLightPenaltyMs = 50, // +.050s red light penalty base + |red light|
     this.lastTenWindowSize = 10,
   });
 
@@ -212,7 +212,7 @@ class PracticeRunResult {
   bool get isRedLight => reactionTimeMs < 0;
   bool get isPerfectLight => reactionTimeMs == 0;
 
-  /// Worst-ball scored RT for averages:
+  /// Scored RT for averages (applying the red light penalty on fouls):
   /// - Red light: penaltyBase + |reactionTimeMs| (e.g. .050 + deep red)
   /// - Green/0: reactionTimeMs
   int get scoredReactionTimeMs =>
@@ -252,7 +252,7 @@ class TreeStatsSummary {
   final int greenRuns;
   final int redLights;
 
-  /// Rolling average using worst-ball scoring on all passes in the sample.
+  /// Rolling average using red light penalty scoring on all passes in the sample.
   final double? averageScoredRtMs;
 
   /// Reference average of clean green passes only.

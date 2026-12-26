@@ -246,7 +246,7 @@ class PracticeTreeEngine extends ChangeNotifier {
       lastTenRuns.length >= _config.lastTenWindowSize;
 
   /// Evaluates current mode runs for the active tournament (10-pass cap,
-  /// worst-ball scoring, and 2-red-light auto-forfeit rule).
+  /// red light penalty scoring, and 2-red-light auto-forfeit rule).
   TournamentEntry? evaluateActiveTournamentRound({
     int accountId = 0,
     int? memberId,
